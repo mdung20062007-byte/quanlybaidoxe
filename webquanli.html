@@ -1,0 +1,2272 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ thống Quản lý Bãi giữ xe - SRS Chương 2</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        srsBlue: '#2B4C7E',
+                        srsBlueDark: '#1E365C',
+                        srsGreen: '#4A773C',
+                        srsRed: '#B84A44',
+                        srsGray: '#73777B',
+                        srsHeaderBg: '#D9E2F3',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+        }
+        /* Kiểu khung GroupBox chuẩn tài liệu SRS */
+        .srs-fieldset {
+            border: 1.5px solid #94a3b8;
+            border-radius: 8px;
+            padding: 1.25rem;
+            position: relative;
+            background-color: #ffffff;
+        }
+        .srs-legend {
+            font-weight: 700;
+            color: #1e3a8a;
+            padding: 0 0.5rem;
+            font-size: 0.95rem;
+        }
+        /* Hiệu ứng thanh barie mở */
+        @keyframes liftBarrie {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(-75deg); }
+        }
+        .barrie-open {
+            transform-origin: left center;
+            animation: liftBarrie 0.8s ease-out forwards;
+        }
+        /* Tùy chỉnh in ấn */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #print-area, #print-area * {
+                visibility: visible;
+            }
+            #print-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                background: white;
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Thông báo Toast (thay thế hoàn toàn alert/confirm) -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-md w-full pointer-events-none"></div>
+
+    <!-- Modal dùng chung (In vé, In hóa đơn, Xem biên bản, Xác nhận) -->
+    <div id="app-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200 animate-fade-in">
+            <div class="bg-srsBlue text-white px-5 py-3.5 flex items-center justify-between">
+                <h3 id="modal-title" class="font-bold text-base flex items-center gap-2">
+                    <i class="fa-solid fa-receipt"></i> <span>Thông tin chi tiết</span>
+                </h3>
+                <button onclick="closeModal()" class="text-white/80 hover:text-white p-1 rounded-lg transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div id="modal-body" class="p-6 max-h-[75vh] overflow-y-auto"></div>
+            <div id="modal-footer" class="bg-slate-50 px-5 py-3 border-t border-slate-200 flex justify-end gap-2"></div>
+        </div>
+    </div>
+
+    <!-- Vùng ẩn dùng để in phiếu/hóa đơn/báo cáo -->
+    <div id="print-area" class="hidden"></div>
+
+    <!-- =====================================================================
+         MÀN HÌNH 1: ĐĂNG NHẬP (frmDangNhap - Hình 2.8)
+         ===================================================================== -->
+    <div id="screen-login" class="min-h-screen flex flex-col justify-between bg-slate-100">
+        <!-- Thanh tiêu đề chuẩn SRS -->
+        <header class="bg-srsBlue text-white px-6 py-3.5 shadow-md flex items-center justify-between border-b-2 border-slate-800">
+            <div class="flex items-center gap-3">
+                <div class="bg-white/15 p-2 rounded-lg">
+                    <i class="fa-solid fa-square-parking text-xl text-amber-300"></i>
+                </div>
+                <h1 class="font-bold text-lg sm:text-xl tracking-tight">Hệ thống quản lý bãi giữ xe - Đăng nhập</h1>
+            </div>
+            <span class="font-mono text-amber-300 italic font-semibold text-sm sm:text-base">frmDangNhap</span>
+        </header>
+
+        <!-- Nội dung đăng nhập -->
+        <main class="flex-1 flex items-center justify-center p-4">
+            <div class="w-full max-w-md">
+                <fieldset class="srs-fieldset shadow-lg border-slate-400">
+                    <legend class="srs-legend text-base">Đăng nhập hệ thống</legend>
+                    
+                    <div class="text-center mb-6 mt-1">
+                        <h2 class="text-2xl font-extrabold text-srsBlue tracking-wide">QUẢN LÝ BÃI GIỮ XE</h2>
+                        <p class="text-xs text-slate-500 mt-1">Kiến trúc 3 tầng (Presentation - BUS - DAO)</p>
+                    </div>
+
+                    <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Tên đăng nhập</label>
+                            <div class="relative">
+                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
+                                    <i class="fa-solid fa-user"></i>
+                                </span>
+                                <input type="text" id="login-username" value="quanly01" required
+                                    class="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-srsBlue focus:border-srsBlue outline-none transition"
+                                    placeholder="Nhập tên đăng nhập...">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Mật khẩu</label>
+                            <div class="relative">
+                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
+                                    <i class="fa-solid fa-lock"></i>
+                                </span>
+                                <input type="password" id="login-password" value="123456" required
+                                    class="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-srsBlue focus:border-srsBlue outline-none transition"
+                                    placeholder="••••••••">
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between">
+                            <label class="inline-flex items-center gap-2 cursor-pointer select-none text-sm text-slate-700">
+                                <input type="checkbox" id="toggle-password" onchange="togglePasswordVisibility()" class="w-4 h-4 rounded text-srsBlue focus:ring-srsBlue">
+                                <span>Hiện mật khẩu</span>
+                            </label>
+                            <button type="button" onclick="resetDatabase()" class="text-xs text-slate-500 hover:text-srsBlue underline">
+                                Khôi phục dữ liệu mẫu
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3 pt-2">
+                            <button type="submit" class="bg-srsBlue hover:bg-srsBlueDark text-white font-semibold py-2.5 px-4 rounded-lg shadow transition flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-right-to-bracket"></i> Đăng nhập
+                            </button>
+                            <button type="button" onclick="clearLoginForm()" class="bg-srsGray hover:bg-slate-600 text-white font-semibold py-2.5 px-4 rounded-lg shadow transition flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-rotate-left"></i> Thoát
+                            </button>
+                        </div>
+                    </form>
+
+                    <!-- Chọn nhanh tài khoản theo vai trò SRS -->
+                    <div class="mt-6 pt-4 border-t border-slate-200">
+                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5 text-center">Chọn nhanh tài khoản demo (Mật khẩu: 123456)</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <button type="button" onclick="quickFillLogin('baove01', '123456')"
+                                class="p-2 text-left border border-slate-200 hover:border-srsBlue hover:bg-blue-50/60 rounded-lg transition group">
+                                <div class="font-bold text-xs text-srsBlue group-hover:underline">baove01</div>
+                                <div class="text-[11px] text-slate-600">Bảo vệ (Cổng vào/ra)</div>
+                            </button>
+                            <button type="button" onclick="quickFillLogin('thungan01', '123456')"
+                                class="p-2 text-left border border-slate-200 hover:border-srsGreen hover:bg-green-50/60 rounded-lg transition group">
+                                <div class="font-bold text-xs text-srsGreen group-hover:underline">thungan01</div>
+                                <div class="text-[11px] text-slate-600">Thu ngân (Vé & Phí)</div>
+                            </button>
+                            <button type="button" onclick="quickFillLogin('quanly01', '123456')"
+                                class="p-2 text-left border border-slate-200 hover:border-amber-600 hover:bg-amber-50/60 rounded-lg transition group">
+                                <div class="font-bold text-xs text-amber-700 group-hover:underline">quanly01</div>
+                                <div class="text-[11px] text-slate-600">Quản lý bãi (Full quyền)</div>
+                            </button>
+                        </div>
+                    </div>
+                </fieldset>
+                <p class="text-center text-xs text-slate-500 mt-4">Quên mật khẩu? Liên hệ quản trị viên • Đồ án Phân tích thiết kế hệ thống</p>
+            </div>
+        </main>
+
+        <footer class="text-center py-3 text-xs text-slate-500 border-t border-slate-200 bg-white">
+            Trường ĐH Công nghệ Thông tin & Truyền thông • Hệ thống Quản lý Bãi đỗ xe (ParkingDB)
+        </footer>
+    </div>
+
+    <!-- =====================================================================
+         GIAO DIỆN CHÍNH SAU KHI ĐĂNG NHẬP
+         ===================================================================== -->
+    <div id="screen-main" class="hidden min-h-screen flex-col">
+        <!-- Thanh tiêu đề hệ thống chuẩn SRS (cập nhật động tiêu đề & tên form góc phải) -->
+        <header class="bg-srsBlue text-white px-4 sm:px-6 py-3 shadow-md flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-900">
+            <div class="flex items-center gap-3">
+                <div class="bg-white/15 p-2 rounded-lg">
+                    <i class="fa-solid fa-square-parking text-xl text-amber-300"></i>
+                </div>
+                <div>
+                    <h1 id="main-header-title" class="font-bold text-base sm:text-lg leading-tight">Hệ thống quản lý bãi giữ xe - Xe vào / Xe ra</h1>
+                    <div class="text-xs text-blue-200 flex items-center gap-2 mt-0.5">
+                        <span><i class="fa-solid fa-id-badge mr-1"></i><strong id="current-user-name">Ngô Minh Dũng</strong></span>
+                        <span>•</span>
+                        <span id="current-user-role" class="bg-white/20 px-2 py-0.5 rounded text-[11px] font-medium">Quản lý bãi</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-4 ml-auto">
+                <span id="current-form-code" class="font-mono text-amber-300 italic font-semibold text-sm sm:text-base bg-slate-900/30 px-3 py-1 rounded">frmXeVaoRa</span>
+                <button onclick="handleLogout()" class="bg-srsRed hover:bg-red-700 text-white text-xs sm:text-sm font-semibold px-3 py-2 rounded-lg shadow transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-right-from-bracket"></i> <span class="hidden sm:inline">Đăng xuất</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Thanh điều hướng phân hệ chức năng -->
+        <nav class="bg-white border-b border-slate-300 px-4 sm:px-6 py-2 shadow-xs overflow-x-auto">
+            <div class="flex items-center gap-1.5 min-w-max" id="nav-tabs">
+                <button data-tab="xe-vao-ra" onclick="switchTab('xe-vao-ra')" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2">
+                    <i class="fa-solid fa-car-side"></i> Xe vào / Xe ra <span class="text-[11px] opacity-75 font-mono">(frmXeVaoRa)</span>
+                </button>
+                <button data-tab="ve-thang" onclick="switchTab('ve-thang')" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2">
+                    <i class="fa-solid fa-address-card"></i> Quản lý vé tháng <span class="text-[11px] opacity-75 font-mono">(frmVeThang)</span>
+                </button>
+                <button data-tab="thanh-toan" onclick="switchTab('thanh-toan')" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2">
+                    <i class="fa-solid fa-file-invoice-dollar"></i> Thanh toán & Hóa đơn <span class="text-[11px] opacity-75 font-mono">(frmThanhToan)</span>
+                </button>
+                <button data-tab="mat-ve" onclick="switchTab('mat-ve')" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2">
+                    <i class="fa-solid fa-triangle-exclamation"></i> Xử lý mất vé <span class="text-[11px] opacity-75 font-mono">(frmXuLyMatVe)</span>
+                </button>
+                <button data-tab="bao-cao" onclick="switchTab('bao-cao')" class="nav-btn px-3.5 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2">
+                    <i class="fa-solid fa-chart-column"></i> Thống kê & Báo cáo <span class="text-[11px] opacity-75 font-mono">(frmBaoCao)</span>
+                </button>
+            </div>
+        </nav>
+
+        <!-- Nội dung các Form nghiệp vụ -->
+        <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
+
+            <!-- ===============================================================
+                 FORM 2.2.2: QUẢN LÝ XE VÀO / XE RA (frmXeVaoRa - Hình 2.9)
+                 =============================================================== -->
+            <section id="tab-xe-vao-ra" class="tab-content space-y-6">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- Cột trái: Thông tin vé lượt -->
+                    <div class="lg:col-span-7">
+                        <fieldset class="srs-fieldset h-full">
+                            <legend class="srs-legend">Thông tin vé lượt</legend>
+                            <div class="space-y-3.5">
+                                <div class="grid grid-cols-1 sm:grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Biển số xe <span class="text-red-500">*</span></label>
+                                    <div class="sm:col-span-2 flex gap-2">
+                                        <input type="text" id="vr-bienSo" placeholder="VD: 29A1-123.45" oninput="checkMonthlyPassHint()"
+                                            class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase focus:ring-2 focus:ring-srsBlue outline-none">
+                                    </div>
+                                </div>
+                                <div id="vr-monthly-badge" class="hidden sm:ml-[33.33%] text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg">
+                                    <i class="fa-solid fa-circle-check mr-1"></i> Xe này có <strong>Vé tháng còn hạn</strong> (Miễn phí vé lượt).
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Loại xe</label>
+                                    <select id="vr-loaiXe" onchange="updateAvailableSlotDropdown()"
+                                        class="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-srsBlue outline-none">
+                                        <option value="Xe máy">Xe máy</option>
+                                        <option value="Ô tô">Ô tô</option>
+                                        <option value="Xe đạp">Xe đạp</option>
+                                    </select>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Mã vé</label>
+                                    <input type="text" id="vr-maVe" placeholder="Tự sinh khi vào / Nhập khi ra"
+                                        class="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-lg font-mono focus:ring-2 focus:ring-srsBlue outline-none">
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Mã xác nhận</label>
+                                    <input type="text" id="vr-maXacNhan" placeholder="VD: XN-48291"
+                                        class="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase focus:ring-2 focus:ring-srsBlue outline-none">
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Vị trí đỗ</label>
+                                    <select id="vr-viTri"
+                                        class="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-lg bg-white font-mono focus:ring-2 focus:ring-srsBlue outline-none">
+                                    </select>
+                                </div>
+
+                                <!-- Các nút thao tác chuẩn SRS -->
+                                <div class="grid grid-cols-3 gap-3 pt-3">
+                                    <button type="button" onclick="handleVehicleIn()"
+                                        class="bg-srsBlue hover:bg-srsBlueDark text-white font-semibold py-2.5 px-4 rounded-lg shadow transition flex items-center justify-center gap-2">
+                                        <i class="fa-solid fa-arrow-right-to-bracket"></i> Xe vào
+                                    </button>
+                                    <button type="button" onclick="handleVehicleOut()"
+                                        class="bg-srsRed hover:bg-red-700 text-white font-semibold py-2.5 px-4 rounded-lg shadow transition flex items-center justify-center gap-2">
+                                        <i class="fa-solid fa-arrow-right-from-bracket"></i> Xe ra
+                                    </button>
+                                    <button type="button" onclick="resetXeVaoRaForm()"
+                                        class="bg-srsGray hover:bg-slate-600 text-white font-semibold py-2.5 px-4 rounded-lg shadow transition flex items-center justify-center gap-2">
+                                        <i class="fa-solid fa-rotate"></i> Mới
+                                    </button>
+                                </div>
+                            </div>
+                        </fieldset>
+                    </div>
+
+                    <!-- Cột phải: Tình trạng bãi & Mô phỏng Barie -->
+                    <div class="lg:col-span-5">
+                        <fieldset class="srs-fieldset h-full flex flex-col justify-between">
+                            <legend class="srs-legend">Tình trạng bãi</legend>
+                            <div class="space-y-4">
+                                <div class="flex items-center justify-between py-2 border-b border-slate-100">
+                                    <span class="font-bold text-slate-700 flex items-center gap-2">
+                                        <i class="fa-solid fa-motorcycle text-srsBlue w-5"></i> Xe máy:
+                                    </span>
+                                    <span id="stat-slots-xemay" class="font-mono font-semibold text-slate-800">197 / 200 chỗ trống</span>
+                                </div>
+
+                                <div class="flex items-center justify-between py-2 border-b border-slate-100">
+                                    <span class="font-bold text-slate-700 flex items-center gap-2">
+                                        <i class="fa-solid fa-car text-srsBlue w-5"></i> Ô tô:
+                                    </span>
+                                    <span id="stat-slots-oto" class="font-mono font-semibold text-slate-800">39 / 40 chỗ trống</span>
+                                </div>
+
+                                <div class="flex items-center justify-between py-2 border-b border-slate-100">
+                                    <span class="font-bold text-slate-700 flex items-center gap-2">
+                                        <i class="fa-solid fa-bicycle text-srsBlue w-5"></i> Xe đạp:
+                                    </span>
+                                    <span id="stat-slots-xedap" class="font-mono font-semibold text-slate-800">50 / 50 chỗ trống</span>
+                                </div>
+
+                                <div class="flex items-center justify-between py-2">
+                                    <span class="font-bold text-slate-700">Trạng thái:</span>
+                                    <span id="stat-parking-status" class="font-bold text-srsGreen bg-green-50 border border-green-200 px-3 py-1 rounded-full text-sm">
+                                        Còn chỗ
+                                    </span>
+                                </div>
+
+                                <!-- Mô phỏng trạng thái Barie -->
+                                <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-center justify-between">
+                                    <div class="text-xs text-slate-600">
+                                        <div class="font-semibold text-slate-700">Trạng thái Barie cổng</div>
+                                        <div id="barrie-text" class="text-slate-500 mt-0.5">Đang đóng - Chờ quét vé</div>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <div class="w-4 h-8 bg-slate-700 rounded-xs relative">
+                                            <div id="barrie-arm" class="w-16 h-1.5 bg-red-600 border border-white rounded-full absolute top-1 left-2 transition-transform duration-500"></div>
+                                        </div>
+                                        <div class="w-14"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="pt-4 mt-4 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+                                <span>Nhân viên trực: <strong id="vr-staff-name" class="text-slate-700">bảo vệ 01</strong></span>
+                                <span id="live-clock" class="font-mono"></span>
+                            </div>
+                        </fieldset>
+                    </div>
+                </div>
+
+                <!-- Bảng Danh sách xe đang gửi -->
+                <div class="bg-white rounded-xl border border-slate-300 shadow-xs overflow-hidden">
+                    <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-300 flex flex-wrap items-center justify-between gap-3">
+                        <h3 class="font-bold text-srsBlue text-base flex items-center gap-2">
+                            <i class="fa-solid fa-list-ul"></i> Danh sách xe đang gửi
+                            <span id="active-vehicles-count" class="bg-srsBlue text-white text-xs px-2 py-0.5 rounded-full">0</span>
+                        </h3>
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="vr-search" onkeyup="renderActiveVehiclesTable()" placeholder="Tìm biển số, mã vé..."
+                                class="text-sm px-3 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-srsBlue outline-none">
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead>
+                                <tr class="bg-srsHeaderBg text-slate-900 border-b border-slate-300">
+                                    <th class="py-2.5 px-4 font-bold">Mã vé</th>
+                                    <th class="py-2.5 px-4 font-bold">Biển số</th>
+                                    <th class="py-2.5 px-4 font-bold">Loại xe</th>
+                                    <th class="py-2.5 px-4 font-bold">Giờ vào</th>
+                                    <th class="py-2.5 px-4 font-bold">Vị trí</th>
+                                    <th class="py-2.5 px-4 font-bold">Mã xác nhận</th>
+                                    <th class="py-2.5 px-4 font-bold">Thanh toán</th>
+                                    <th class="py-2.5 px-4 font-bold">Trạng thái</th>
+                                    <th class="py-2.5 px-4 font-bold text-right">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody id="active-vehicles-tbody" class="divide-y divide-slate-200"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===============================================================
+                 FORM 2.2.3: QUẢN LÝ VÉ THÁNG (frmVeThang - Hình 2.10)
+                 =============================================================== -->
+            <section id="tab-ve-thang" class="tab-content hidden">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- Form Đăng ký / Gia hạn vé tháng -->
+                    <div class="lg:col-span-5">
+                        <fieldset class="srs-fieldset">
+                            <legend class="srs-legend">Đăng ký / gia hạn vé tháng</legend>
+                            <input type="hidden" id="vt-selected-id" value="">
+                            <div class="space-y-3">
+                                <div class="grid grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Họ tên <span class="text-red-500">*</span></label>
+                                    <input type="text" id="vt-hoTen" placeholder="Nguyễn Văn A"
+                                        class="col-span-2 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-srsBlue outline-none">
+                                </div>
+
+                                <div class="grid grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Số điện thoại <span class="text-red-500">*</span></label>
+                                    <input type="text" id="vt-sdt" placeholder="09xx xxx xxx"
+                                        class="col-span-2 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-srsBlue outline-none">
+                                </div>
+
+                                <div class="grid grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Biển số xe <span class="text-red-500">*</span></label>
+                                    <input type="text" id="vt-bienSo" placeholder="29A1-123.45"
+                                        class="col-span-2 px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase focus:ring-2 focus:ring-srsBlue outline-none">
+                                </div>
+
+                                <div class="grid grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Loại xe</label>
+                                    <select id="vt-loaiXe" onchange="calculateMonthlyPass()"
+                                        class="col-span-2 px-3 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-srsBlue outline-none">
+                                        <option value="Xe máy">Xe máy (150.000đ/tháng)</option>
+                                        <option value="Ô tô">Ô tô (1.200.000đ/tháng)</option>
+                                        <option value="Xe đạp">Xe đạp (50.000đ/tháng)</option>
+                                    </select>
+                                </div>
+
+                                <div class="grid grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Ngày bắt đầu</label>
+                                    <input type="date" id="vt-ngayBatDau" onchange="calculateMonthlyPass()"
+                                        class="col-span-2 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-srsBlue outline-none">
+                                </div>
+
+                                <div class="grid grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Số tháng</label>
+                                    <select id="vt-soThang" onchange="calculateMonthlyPass()"
+                                        class="col-span-2 px-3 py-2 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-srsBlue outline-none">
+                                        <option value="1">1 tháng</option>
+                                        <option value="3" selected>3 tháng</option>
+                                        <option value="6">6 tháng</option>
+                                        <option value="12">12 tháng</option>
+                                    </select>
+                                </div>
+
+                                <div class="grid grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Ngày hết hạn</label>
+                                    <input type="date" id="vt-ngayHetHan" readonly
+                                        class="col-span-2 px-3 py-2 border border-slate-200 bg-slate-100 rounded-lg text-slate-700 font-medium">
+                                </div>
+
+                                <div class="grid grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Phí đăng ký</label>
+                                    <input type="text" id="vt-phiDangKy" readonly value="450.000 đ"
+                                        class="col-span-2 px-3 py-2 border border-slate-200 bg-slate-100 rounded-lg font-bold text-srsRed">
+                                </div>
+
+                                <div class="grid grid-cols-3 gap-2.5 pt-3">
+                                    <button type="button" onclick="handleRegisterMonthlyPass()"
+                                        class="bg-srsBlue hover:bg-srsBlueDark text-white font-semibold py-2.5 px-3 rounded-lg shadow transition text-sm">
+                                        Đăng ký
+                                    </button>
+                                    <button type="button" onclick="handleRenewMonthlyPass()"
+                                        class="bg-srsGreen hover:bg-green-800 text-white font-semibold py-2.5 px-3 rounded-lg shadow transition text-sm">
+                                        Gia hạn
+                                    </button>
+                                    <button type="button" onclick="handleLockMonthlyPass()"
+                                        class="bg-srsRed hover:bg-red-700 text-white font-semibold py-2.5 px-3 rounded-lg shadow transition text-sm">
+                                        Khóa vé
+                                    </button>
+                                </div>
+                                <button type="button" onclick="resetMonthlyForm()" class="w-full text-xs text-slate-500 hover:text-srsBlue py-1">
+                                    <i class="fa-solid fa-eraser mr-1"></i> Xóa trắng form để nhập mới
+                                </button>
+                            </div>
+                        </fieldset>
+                    </div>
+
+                    <!-- Danh sách vé tháng -->
+                    <div class="lg:col-span-7 space-y-4">
+                        <div class="bg-white p-4 rounded-xl border border-slate-300 flex flex-wrap items-center gap-3">
+                            <label class="font-semibold text-sm text-slate-700">Tìm kiếm:</label>
+                            <input type="text" id="vt-search" onkeyup="renderMonthlyPassesTable()" placeholder="Biển số / tên khách / mã vé..."
+                                class="flex-1 min-w-[200px] px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-srsBlue outline-none">
+                            <button type="button" onclick="renderMonthlyPassesTable()"
+                                class="bg-srsBlue hover:bg-srsBlueDark text-white font-semibold px-5 py-2 rounded-lg text-sm shadow transition">
+                                Tìm
+                            </button>
+                        </div>
+
+                        <div class="bg-white rounded-xl border border-slate-300 shadow-xs overflow-hidden">
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse text-sm">
+                                    <thead>
+                                        <tr class="bg-srsHeaderBg text-slate-900 border-b border-slate-300">
+                                            <th class="py-2.5 px-3 font-bold">Mã vé</th>
+                                            <th class="py-2.5 px-3 font-bold">Khách hàng</th>
+                                            <th class="py-2.5 px-3 font-bold">Biển số</th>
+                                            <th class="py-2.5 px-3 font-bold">Hết hạn</th>
+                                            <th class="py-2.5 px-3 font-bold">Trạng thái</th>
+                                            <th class="py-2.5 px-3 font-bold text-right">Phí / TT</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="monthly-passes-tbody" class="divide-y divide-slate-200"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===============================================================
+                 FORM 2.2.4: THANH TOÁN VÀ LẬP HÓA ĐƠN (frmThanhToan - Hình 2.11)
+                 =============================================================== -->
+            <section id="tab-thanh-toan" class="tab-content hidden space-y-6">
+                <!-- Thanh nhập mã vé tính phí -->
+                <div class="bg-white p-4 rounded-xl border border-slate-300 flex flex-wrap items-center gap-4">
+                    <label class="font-semibold text-sm text-slate-800">Mã vé / mã vé tháng:</label>
+                    <input type="text" id="tt-maVeInput" placeholder="VD: 1021 hoặc T012"
+                        class="w-48 sm:w-64 px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase focus:ring-2 focus:ring-srsBlue outline-none">
+                    <button type="button" onclick="calculatePaymentFee()"
+                        class="bg-srsBlue hover:bg-srsBlueDark text-white font-semibold px-6 py-2 rounded-lg shadow transition">
+                        Tính phí
+                    </button>
+
+                    <div class="ml-auto flex items-center gap-2">
+                        <span class="text-xs text-slate-500">Chọn nhanh vé chưa thanh toán:</span>
+                        <select id="tt-quick-select" onchange="selectUnpaidTicket(this.value)"
+                            class="text-sm px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 max-w-[230px]">
+                            <option value="">-- Chọn vé chờ thanh toán --</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 2 Khung thông tin vé và Thanh toán -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <fieldset class="srs-fieldset">
+                        <legend class="srs-legend">Thông tin vé lượt / vé tháng</legend>
+                        <div class="space-y-3.5 text-sm">
+                            <div class="grid grid-cols-3">
+                                <span class="text-slate-600 font-medium">Biển số:</span>
+                                <span id="tt-bienSo" class="col-span-2 font-bold font-mono text-base text-slate-900">---</span>
+                            </div>
+                            <div class="grid grid-cols-3">
+                                <span class="text-slate-600 font-medium">Loại hình:</span>
+                                <span id="tt-loaiHinh" class="col-span-2 font-medium text-slate-800">---</span>
+                            </div>
+                            <div class="grid grid-cols-3">
+                                <span class="text-slate-600 font-medium">Giờ vào / Bắt đầu:</span>
+                                <span id="tt-gioVao" class="col-span-2 font-mono text-slate-800">---</span>
+                            </div>
+                            <div class="grid grid-cols-3">
+                                <span class="text-slate-600 font-medium">Giờ ra / Hết hạn:</span>
+                                <span id="tt-gioRa" class="col-span-2 font-mono text-slate-800">---</span>
+                            </div>
+                            <div class="grid grid-cols-3">
+                                <span class="text-slate-600 font-medium">Thời gian gửi:</span>
+                                <span id="tt-thoiGianGui" class="col-span-2 font-semibold text-srsBlue">---</span>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <fieldset class="srs-fieldset">
+                        <legend class="srs-legend">Thanh toán</legend>
+                        <div class="space-y-4 text-sm">
+                            <div class="grid grid-cols-3 items-center">
+                                <span class="text-slate-600 font-medium">Số tiền (soTien):</span>
+                                <span id="tt-soTien" class="col-span-2 font-extrabold text-xl text-srsRed">0 đ</span>
+                            </div>
+
+                            <div class="grid grid-cols-3 items-center">
+                                <span class="text-slate-600 font-medium">Phương thức:</span>
+                                <div class="col-span-2 flex flex-wrap gap-4">
+                                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                                        <input type="radio" name="tt-phuongThuc" value="Tiền mặt" checked class="w-4 h-4 text-srsBlue">
+                                        <span>Tiền mặt</span>
+                                    </label>
+                                    <label class="inline-flex items-center gap-2 cursor-pointer">
+                                        <input type="radio" name="tt-phuongThuc" value="Chuyển khoản" class="w-4 h-4 text-srsBlue">
+                                        <span>Chuyển khoản</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-3 items-center">
+                                <span class="text-slate-600 font-medium">Trạng thái:</span>
+                                <span id="tt-trangThai" class="col-span-2 font-semibold text-slate-500">Chưa thanh toán</span>
+                            </div>
+                        </div>
+                    </fieldset>
+                </div>
+
+                <!-- Khung Hóa đơn -->
+                <fieldset class="srs-fieldset">
+                    <legend class="srs-legend">Hóa đơn</legend>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+                        <div>
+                            <span class="text-slate-600">Mã hóa đơn: </span>
+                            <strong id="tt-maHD" class="font-mono text-srsBlue">(tự sinh)</strong>
+                        </div>
+                        <div>
+                            <span class="text-slate-600">Ngày lập: </span>
+                            <strong id="tt-ngayLap" class="font-mono">---</strong>
+                        </div>
+                        <div>
+                            <span class="text-slate-600">Tổng tiền: </span>
+                            <strong id="tt-tongTienHD" class="text-srsRed text-base">0 đ</strong>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <!-- Các nút hành động Thanh toán -->
+                <div class="flex flex-wrap items-center gap-3">
+                    <button type="button" onclick="confirmPayment()"
+                        class="bg-srsBlue hover:bg-srsBlueDark text-white font-semibold px-6 py-2.5 rounded-lg shadow transition flex items-center gap-2">
+                        <i class="fa-solid fa-check-circle"></i> Xác nhận thanh toán
+                    </button>
+                    <button type="button" onclick="openInvoicePrintModal()"
+                        class="bg-srsGreen hover:bg-green-800 text-white font-semibold px-6 py-2.5 rounded-lg shadow transition flex items-center gap-2">
+                        <i class="fa-solid fa-print"></i> In hóa đơn
+                    </button>
+                    <button type="button" onclick="resetPaymentForm()"
+                        class="bg-srsGray hover:bg-slate-600 text-white font-semibold px-6 py-2.5 rounded-lg shadow transition flex items-center gap-2">
+                        <i class="fa-solid fa-xmark"></i> Hủy
+                    </button>
+                </div>
+            </section>
+
+            <!-- ===============================================================
+                 FORM 2.2.5: XỬ LÝ MẤT VÉ (frmXuLyMatVe - Hình 2.12)
+                 =============================================================== -->
+            <section id="tab-mat-ve" class="tab-content hidden space-y-6">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- Cột trái: Thông tin báo mất vé -->
+                    <div class="lg:col-span-7">
+                        <fieldset class="srs-fieldset h-full">
+                            <legend class="srs-legend">Thông tin báo mất vé</legend>
+                            <div class="space-y-3">
+                                <div class="grid grid-cols-1 sm:grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Biển số xe <span class="text-red-500">*</span></label>
+                                    <input type="text" id="mv-bienSo" placeholder="29A1-123.45"
+                                        class="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase focus:ring-2 focus:ring-srsBlue outline-none">
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Họ tên khách <span class="text-red-500">*</span></label>
+                                    <input type="text" id="mv-hoTen" placeholder="Nguyễn Văn A"
+                                        class="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-srsBlue outline-none">
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Số điện thoại <span class="text-red-500">*</span></label>
+                                    <input type="text" id="mv-sdt" placeholder="09xx xxx xxx"
+                                        class="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-srsBlue outline-none">
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Thời gian báo mất</label>
+                                    <input type="text" id="mv-thoiGian" readonly
+                                        class="sm:col-span-2 px-3 py-2 border border-slate-200 bg-slate-100 rounded-lg font-mono text-sm">
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Lý do mất vé</label>
+                                    <input type="text" id="mv-lyDo" value="Làm rơi vé"
+                                        class="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-srsBlue outline-none">
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-3 items-center gap-2">
+                                    <label class="text-sm font-semibold text-slate-700">Phí mất vé</label>
+                                    <input type="text" id="mv-phiMatVe" value="30.000 đ" readonly
+                                        class="sm:col-span-2 px-3 py-2 border border-slate-200 bg-slate-100 rounded-lg font-bold text-srsRed">
+                                </div>
+                            </div>
+                        </fieldset>
+                    </div>
+
+                    <!-- Cột phải: Các bước xử lý tuần tự theo SRS -->
+                    <div class="lg:col-span-5">
+                        <fieldset class="srs-fieldset h-full flex flex-col justify-between">
+                            <legend class="srs-legend">Các bước xử lý</legend>
+                            <div class="space-y-2.5">
+                                <button type="button" id="btn-mv-step1" onclick="processLostTicketStep(1)"
+                                    class="w-full py-2.5 px-4 rounded-lg font-semibold text-white bg-srsBlue hover:bg-srsBlueDark shadow transition flex items-center justify-between">
+                                    <span>1. Tiếp nhận báo mất</span>
+                                    <i id="icon-mv-step1" class="fa-solid fa-circle-dot"></i>
+                                </button>
+
+                                <button type="button" id="btn-mv-step2" onclick="processLostTicketStep(2)" disabled
+                                    class="w-full py-2.5 px-4 rounded-lg font-semibold text-white bg-srsGreen disabled:opacity-40 hover:bg-green-800 shadow transition flex items-center justify-between">
+                                    <span>2. Xác minh thông tin</span>
+                                    <i id="icon-mv-step2" class="fa-regular fa-circle"></i>
+                                </button>
+
+                                <button type="button" id="btn-mv-step3" onclick="processLostTicketStep(3)" disabled
+                                    class="w-full py-2.5 px-4 rounded-lg font-semibold text-white bg-srsGreen disabled:opacity-40 hover:bg-green-800 shadow transition flex items-center justify-between">
+                                    <span>3. Lập biên bản</span>
+                                    <i id="icon-mv-step3" class="fa-regular fa-circle"></i>
+                                </button>
+
+                                <button type="button" id="btn-mv-step4" onclick="processLostTicketStep(4)" disabled
+                                    class="w-full py-2.5 px-4 rounded-lg font-semibold text-white bg-srsRed disabled:opacity-40 hover:bg-red-700 shadow transition flex items-center justify-between">
+                                    <span>4. Xác nhận mất vé</span>
+                                    <i id="icon-mv-step4" class="fa-regular fa-circle"></i>
+                                </button>
+
+                                <button type="button" id="btn-mv-step5" onclick="processLostTicketStep(5)" disabled
+                                    class="w-full py-2.5 px-4 rounded-lg font-semibold text-white bg-srsGray disabled:opacity-40 hover:bg-slate-600 shadow transition flex items-center justify-between">
+                                    <span>5. Cấp lại vé</span>
+                                    <i id="icon-mv-step5" class="fa-regular fa-circle"></i>
+                                </button>
+                            </div>
+
+                            <div class="mt-3 pt-2 border-t border-slate-200 flex items-center justify-between text-xs">
+                                <span id="mv-step-status" class="text-slate-500">Bắt đầu từ Bước 1</span>
+                                <button type="button" onclick="resetLostTicketProcess()" class="text-srsBlue hover:underline font-medium">Làm lại quy trình</button>
+                            </div>
+                        </fieldset>
+                    </div>
+                </div>
+
+                <!-- Bảng Các trường hợp đã xử lý -->
+                <div class="bg-white rounded-xl border border-slate-300 shadow-xs overflow-hidden">
+                    <div class="px-5 py-3 bg-slate-50 border-b border-slate-300">
+                        <h3 class="font-bold text-srsBlue text-base">Các trường hợp đã xử lý</h3>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead>
+                                <tr class="bg-srsHeaderBg text-slate-900 border-b border-slate-300">
+                                    <th class="py-2.5 px-4 font-bold">Mã XL</th>
+                                    <th class="py-2.5 px-4 font-bold">Mã vé</th>
+                                    <th class="py-2.5 px-4 font-bold">Biển số</th>
+                                    <th class="py-2.5 px-4 font-bold">Khách hàng</th>
+                                    <th class="py-2.5 px-4 font-bold">Lý do</th>
+                                    <th class="py-2.5 px-4 font-bold">Phí</th>
+                                    <th class="py-2.5 px-4 font-bold">Trạng thái</th>
+                                </tr>
+                            </thead>
+                            <tbody id="lost-tickets-tbody" class="divide-y divide-slate-200"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===============================================================
+                 FORM 2.2.6: THỐNG KÊ VÀ BÁO CÁO (frmBaoCao - Hình 2.13)
+                 =============================================================== -->
+            <section id="tab-bao-cao" class="tab-content hidden space-y-6">
+                <!-- Bộ lọc báo cáo -->
+                <div class="bg-white p-4 rounded-xl border border-slate-300 flex flex-wrap items-end gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Loại báo cáo</label>
+                        <select id="bc-loaiBaoCao" onchange="generateReport()"
+                            class="px-3 py-2 border border-slate-300 rounded-lg bg-white text-sm font-medium focus:ring-2 focus:ring-srsBlue outline-none">
+                            <option value="doanh-thu">Doanh thu theo ngày</option>
+                            <option value="luot-xe">Thống kê lượt xe vào/ra</option>
+                            <option value="ve-thang">Tình hình đăng ký vé tháng</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Từ ngày</label>
+                        <input type="date" id="bc-tuNgay" value="2026-12-01"
+                            class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-srsBlue outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Đến ngày</label>
+                        <input type="date" id="bc-denNgay" value="2026-12-15"
+                            class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-srsBlue outline-none">
+                    </div>
+
+                    <button type="button" onclick="generateReport()"
+                        class="bg-srsBlue hover:bg-srsBlueDark text-white font-semibold px-6 py-2 rounded-lg shadow transition text-sm">
+                        Xem báo cáo
+                    </button>
+                </div>
+
+                <!-- Bảng số liệu và Biểu đồ -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <div class="lg:col-span-7 bg-white rounded-xl border border-slate-300 shadow-xs overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse text-sm">
+                                <thead id="report-thead"></thead>
+                                <tbody id="report-tbody" class="divide-y divide-slate-200"></tbody>
+                                <tfoot id="report-tfoot" class="bg-slate-100 font-bold border-t-2 border-slate-300"></tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-5 bg-white rounded-xl border border-slate-300 p-4 flex flex-col">
+                        <h4 id="chart-title" class="text-center font-semibold text-slate-700 text-sm mb-3">Biểu đồ doanh thu</h4>
+                        <div class="flex-1 min-h-[240px] relative">
+                            <canvas id="report-canvas" class="w-full h-full"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tổng doanh thu & Nút xuất báo cáo -->
+                <div class="bg-white p-4 rounded-xl border border-slate-300 flex flex-wrap items-center justify-between gap-4">
+                    <div class="text-base sm:text-lg font-bold text-slate-800">
+                        Tổng doanh thu kỳ báo cáo: <span id="bc-total-revenue" class="text-srsRed text-xl ml-2">13.660.000 đ</span>
+                    </div>
+
+                    <div class="flex flex-wrap gap-3">
+                        <button type="button" onclick="exportReportPDF()"
+                            class="bg-srsBlue hover:bg-srsBlueDark text-white font-semibold px-5 py-2.5 rounded-lg shadow transition flex items-center gap-2 text-sm">
+                            <i class="fa-solid fa-file-pdf"></i> Xuất PDF
+                        </button>
+                        <button type="button" onclick="exportReportExcel()"
+                            class="bg-srsGreen hover:bg-green-800 text-white font-semibold px-5 py-2.5 rounded-lg shadow transition flex items-center gap-2 text-sm">
+                            <i class="fa-solid fa-file-excel"></i> Xuất Excel
+                        </button>
+                        <button type="button" onclick="exportReportPDF()"
+                            class="bg-srsGray hover:bg-slate-600 text-white font-semibold px-5 py-2.5 rounded-lg shadow transition flex items-center gap-2 text-sm">
+                            <i class="fa-solid fa-print"></i> In
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- =====================================================================
+         TẦNG DỮ LIỆU (DAO) & NGHIỆP VỤ (BUS) - CHUẨN KIẾN TRÚC 3 TẦNG SRS
+         ===================================================================== -->
+    <script>
+        /**
+         * 1. CƠ SỞ DỮ LIỆU MẪU (ParkingDB - 12 Bảng theo Mục 2.4 tài liệu SRS)
+         */
+        const STORAGE_KEY = 'PARKING_DB_SRS_V1';
+
+        const DEFAULT_DB = {
+            VAITRO: [
+                { maVaiTro: 1, tenVaiTro: 'Quản trị viên' },
+                { maVaiTro: 2, tenVaiTro: 'Nhân viên' },
+                { maVaiTro: 3, tenVaiTro: 'Khách hàng' }
+            ],
+            TAIKHOAN: [
+                { maTK: 1, maVaiTro: 2, tenDangNhap: 'baove01', matKhau: '123456', trangThai: 1 },
+                { maTK: 2, maVaiTro: 2, tenDangNhap: 'thungan01', matKhau: '123456', trangThai: 1 },
+                { maTK: 3, maVaiTro: 1, tenDangNhap: 'quanly01', matKhau: '123456', trangThai: 1 }
+            ],
+            NHANVIEN: [
+                { maNV: 'NV01', maTK: 1, hoTen: 'Ngô Minh Dũng', sdt: '0912345601', chucVu: 'Bảo vệ', caTruc: 'Ca sáng', trangThai: 'Đang làm' },
+                { maNV: 'NV02', maTK: 2, hoTen: 'Đặng Quốc Khánh', sdt: '0912345602', chucVu: 'Thu ngân', caTruc: 'Ca sáng', trangThai: 'Đang làm' },
+                { maNV: 'NV03', maTK: 3, hoTen: 'Trần Văn Hiển', sdt: '0912345603', chucVu: 'Quản lý bãi', caTruc: 'Hành chính', trangThai: 'Đang làm' }
+            ],
+            KHACHHANG: [
+                { maKH: 'KH01', maTK: null, hoTen: 'Nguyễn Văn A', sdt: '0988111222', diaChi: 'Thái Nguyên' },
+                { maKH: 'KH02', maTK: null, hoTen: 'Trần Thị B', sdt: '0988333444', diaChi: 'Hà Nội' },
+                { maKH: 'KH03', maTK: null, hoTen: 'Lê Văn C', sdt: '0988555666', diaChi: 'Thái Nguyên' },
+                { maKH: 'KH04', maTK: null, hoTen: 'Phạm Thị D', sdt: '0988777888', diaChi: 'Bắc Ninh' }
+            ],
+            BAIGIUXE: [
+                { maBai: 1, tenBai: 'Bãi giữ xe Trung tâm ICTU', diaChi: 'Thái Nguyên', tongSoCho: 290, trangThai: 'Hoạt động' }
+            ],
+            VITRIDO: [
+                { maVT: 1, maBai: 1, viTri: 'A-015', loaiCho: 'Xe máy', trangThai: 'Có xe' },
+                { maVT: 2, maBai: 1, viTri: 'A-016', loaiCho: 'Xe máy', trangThai: 'Trống' },
+                { maVT: 3, maBai: 1, viTri: 'A-017', loaiCho: 'Xe máy', trangThai: 'Trống' },
+                { maVT: 4, maBai: 1, viTri: 'A-018', loaiCho: 'Xe máy', trangThai: 'Trống' },
+                { maVT: 5, maBai: 1, viTri: 'A-021', loaiCho: 'Xe máy', trangThai: 'Có xe' },
+                { maVT: 6, maBai: 1, viTri: 'B-004', loaiCho: 'Ô tô', trangThai: 'Có xe' },
+                { maVT: 7, maBai: 1, viTri: 'B-005', loaiCho: 'Ô tô', trangThai: 'Trống' },
+                { maVT: 8, maBai: 1, viTri: 'B-006', loaiCho: 'Ô tô', trangThai: 'Trống' },
+                { maVT: 9, maBai: 1, viTri: 'C-001', loaiCho: 'Xe đạp', trangThai: 'Trống' },
+                { maVT: 10, maBai: 1, viTri: 'C-002', loaiCho: 'Xe đạp', trangThai: 'Trống' }
+            ],
+            // Tổng số chỗ cấu hình hiển thị giống hình 2.9
+            CAPACITY: {
+                'Xe máy': 200,
+                'Ô tô': 40,
+                'Xe đạp': 50
+            },
+            XE: [
+                { maXe: 1, maKH: 'KH01', bienSo: '29A1-123.45', mauSac: 'Đen', loaiXe: 'Xe máy', trangThai: 'Trong bãi' },
+                { maXe: 2, maKH: 'KH02', bienSo: '30G-456.78', mauSac: 'Trắng', loaiXe: 'Ô tô', trangThai: 'Trong bãi' },
+                { maXe: 3, maKH: 'KH03', bienSo: '29B2-987.65', mauSac: 'Xanh', loaiXe: 'Xe máy', trangThai: 'Trong bãi' },
+                { maXe: 4, maKH: 'KH04', bienSo: '29C3-111.22', mauSac: 'Đỏ', loaiXe: 'Xe máy', trangThai: 'Ngoài bãi' }
+            ],
+            VELUOT: [
+                { maVe: 1021, maXe: 1, maVT: 1, maTK: 1, soThuTu: 1, gioVao: '2026-12-15T07:45:00', gioRa: null, trangThai: 'Đang gửi', maXacNhan: 'XN-48291', daThanhToan: false },
+                { maVe: 1022, maXe: 2, maVT: 6, maTK: 1, soThuTu: 2, gioVao: '2026-12-15T08:10:00', gioRa: null, trangThai: 'Đang gửi', maXacNhan: 'XN-73910', daThanhToan: true },
+                { maVe: 1023, maXe: 3, maVT: 5, maTK: 1, soThuTu: 3, gioVao: '2026-12-15T08:32:00', gioRa: null, trangThai: 'Đang gửi', maXacNhan: 'XN-19284', daThanhToan: false }
+            ],
+            VETHANG: [
+                { maVeThang: 'T012', maKH: 'KH01', maXe: 1, ngayDangKy: '2026-12-01', ngayBatDau: '2026-12-01', ngayHetHan: '2027-03-01', phiDangKy: 450000, trangThai: 'Còn hạn', daThanhToan: true },
+                { maVeThang: 'T013', maKH: 'KH02', maXe: 2, ngayDangKy: '2026-09-15', ngayBatDau: '2026-09-15', ngayHetHan: '2026-12-20', phiDangKy: 3600000, trangThai: 'Sắp hết', daThanhToan: true },
+                { maVeThang: 'T014', maKH: 'KH03', maXe: 3, ngayDangKy: '2026-08-01', ngayBatDau: '2026-08-01', ngayHetHan: '2026-11-01', phiDangKy: 450000, trangThai: 'Hết hạn', daThanhToan: true },
+                { maVeThang: 'T015', maKH: 'KH04', maXe: 4, ngayDangKy: '2026-11-20', ngayBatDau: '2026-11-20', ngayHetHan: '2027-02-20', phiDangKy: 450000, trangThai: 'Còn hạn', daThanhToan: true }
+            ],
+            XULYMATVE: [
+                { maXL: 'XL01', maVe: 1018, bienSo: '29A1-321.54', khachHang: 'Trần Thị B', sdt: '0988333444', lyDoMatVe: 'Mất vé', phiMatVe: 30000, trangThai: 'Hoàn tất', thoiGianBaoMat: '2026-12-08 14:20' },
+                { maXL: 'XL02', maVe: 1020, bienSo: '30G-111.22', khachHang: 'Lê Văn C', sdt: '0988555666', lyDoMatVe: 'Hỏng vé', phiMatVe: 30000, trangThai: 'Đang xử lý', thoiGianBaoMat: '2026-12-10 09:15' }
+            ],
+            THANHTOAN: [
+                { maTT: 'TT01', maVe: 1022, maVeThang: null, ngayTT: '2026-12-15 10:15', soTien: 30000, phuongThuc: 'Chuyển khoản', trangThai: 'Thành công' }
+            ],
+            HOADON: [
+                { maHD: 'HD001', maTT: 'TT01', ngayLap: '2026-12-15', tongTien: 30000, trangThai: 'Đã lập' }
+            ],
+            // Dữ liệu lịch sử báo cáo theo Hình 2.13
+            HISTORICAL_STATS: [
+                { ngay: '2026-12-01', luotXeMay: 420, luotOto: 85, doanhThu: 3450000 },
+                { ngay: '2026-12-02', luotXeMay: 395, luotOto: 90, doanhThu: 3320000 },
+                { ngay: '2026-12-03', luotXeMay: 410, luotOto: 78, doanhThu: 3280000 },
+                { ngay: '2026-12-04', luotXeMay: 436, luotOto: 92, doanhThu: 3610000 }
+            ]
+        };
+
+        let ParkingDB = loadDB();
+        let currentUser = null;
+        let currentPaymentContext = null;
+        let lostTicketContext = { step: 0, ticket: null, vehicle: null };
+
+        function loadDB() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                try { return JSON.parse(saved); } catch (e) {}
+            }
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_DB));
+            return JSON.parse(JSON.stringify(DEFAULT_DB));
+        }
+
+        function saveDB() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(ParkingDB));
+        }
+
+        function resetDatabase() {
+            localStorage.removeItem(STORAGE_KEY);
+            ParkingDB = loadDB();
+            showToast('Đã khôi phục toàn bộ cơ sở dữ liệu mẫu ParkingDB!', 'success');
+        }
+
+        /**
+         * TIỆN ÍCH HIỂN THỊ & ĐỊNH DẠNG
+         */
+        function formatCurrency(amount) {
+            return Number(amount || 0).toLocaleString('vi-VN') + ' đ';
+        }
+
+        function formatDateVN(isoDateStr) {
+            if (!isoDateStr) return '---';
+            const d = new Date(isoDateStr);
+            if (isNaN(d)) return isoDateStr;
+            return d.toLocaleDateString('vi-VN');
+        }
+
+        function formatDateTimeVN(isoStr) {
+            if (!isoStr) return '---';
+            const d = new Date(isoStr);
+            if (isNaN(d)) return isoStr;
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mm = String(d.getMinutes()).padStart(2, '0');
+            return `${hh}:${mm} ${d.toLocaleDateString('vi-VN')}`;
+        }
+
+        function formatTimeOnly(isoStr) {
+            if (!isoStr) return '---';
+            const d = new Date(isoStr);
+            return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-700',
+                error: 'bg-red-600 text-white border-red-700',
+                warning: 'bg-amber-500 text-slate-950 border-amber-600',
+                info: 'bg-srsBlue text-white border-srsBlueDark'
+            };
+            const icons = {
+                success: 'fa-circle-check',
+                error: 'fa-circle-xmark',
+                warning: 'fa-triangle-exclamation',
+                info: 'fa-circle-info'
+            };
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium transition-all duration-300 ${colors[type]}`;
+            toast.innerHTML = `
+                <i class="fa-solid ${icons[type]} mt-0.5 text-base"></i>
+                <div class="flex-1">${message}</div>
+                <button onclick="this.parentElement.remove()" class="opacity-80 hover:opacity-100"><i class="fa-solid fa-xmark"></i></button>
+            `;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        function openModal(title, bodyHtml, footerHtml = '') {
+            document.getElementById('modal-title').innerHTML = title;
+            document.getElementById('modal-body').innerHTML = bodyHtml;
+            document.getElementById('modal-footer').innerHTML = footerHtml || `
+                <button onclick="closeModal()" class="bg-srsGray text-white px-4 py-2 rounded-lg text-sm font-semibold">Đóng</button>
+            `;
+            const modal = document.getElementById('app-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('app-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        /**
+         * 2. TẦNG NGHIỆP VỤ ĐĂNG NHẬP (TaiKhoanBUS - Sơ đồ 2.1.1)
+         */
+        function togglePasswordVisibility() {
+            const input = document.getElementById('login-password');
+            input.type = document.getElementById('toggle-password').checked ? 'text' : 'password';
+        }
+
+        function quickFillLogin(user, pass) {
+            document.getElementById('login-username').value = user;
+            document.getElementById('login-password').value = pass;
+            showToast(`Đã điền tài khoản <strong>${user}</strong>. Nhấn Đăng nhập để tiếp tục.`, 'info');
+        }
+
+        function clearLoginForm() {
+            document.getElementById('login-username').value = '';
+            document.getElementById('login-password').value = '';
+        }
+
+        function handleLogin(e) {
+            e.preventDefault();
+            const tenDangNhap = document.getElementById('login-username').value.trim();
+            const matKhau = document.getElementById('login-password').value;
+
+            // TaiKhoanDAO.timTheoTenDN()
+            const tk = ParkingDB.TAIKHOAN.find(t => t.tenDangNhap === tenDangNhap);
+            if (!tk || tk.matKhau !== matKhau) {
+                showToast('Tên đăng nhập hoặc mật khẩu không chính xác!', 'error');
+                return;
+            }
+            if (tk.trangThai !== 1) {
+                showToast('Tài khoản của bạn đã bị khóa!', 'error');
+                return;
+            }
+
+            const nv = ParkingDB.NHANVIEN.find(n => n.maTK === tk.maTK);
+            const vt = ParkingDB.VAITRO.find(v => v.maVaiTro === tk.maVaiTro);
+
+            currentUser = {
+                maTK: tk.maTK,
+                tenDangNhap: tk.tenDangNhap,
+                hoTen: nv ? nv.hoTen : tk.tenDangNhap,
+                chucVu: nv ? nv.chucVu : vt.tenVaiTro,
+                maNV: nv ? nv.maNV : 'NV01'
+            };
+
+            document.getElementById('current-user-name').textContent = currentUser.hoTen;
+            document.getElementById('current-user-role').textContent = currentUser.chucVu;
+            document.getElementById('vr-staff-name').textContent = `${currentUser.chucVu.toLowerCase()} (${currentUser.tenDangNhap})`;
+
+            document.getElementById('screen-login').classList.add('hidden');
+            document.getElementById('screen-main').classList.remove('hidden');
+            document.getElementById('screen-main').classList.add('flex');
+
+            // Điều hướng màn hình mặc định theo vai trò trong SRS
+            if (currentUser.chucVu === 'Bảo vệ') {
+                switchTab('xe-vao-ra');
+            } else if (currentUser.chucVu === 'Thu ngân') {
+                switchTab('thanh-toan');
+            } else {
+                switchTab('xe-vao-ra');
+            }
+
+            showToast(`Đăng nhập thành công! Xin chào <strong>${currentUser.hoTen}</strong> (${currentUser.chucVu}).`, 'success');
+        }
+
+        function handleLogout() {
+            currentUser = null;
+            document.getElementById('screen-main').classList.add('hidden');
+            document.getElementById('screen-main').classList.remove('flex');
+            document.getElementById('screen-login').classList.remove('hidden');
+            showToast('Đã đăng xuất khỏi hệ thống.', 'info');
+        }
+
+        /**
+         * ĐIỀU HƯỚNG GIỮA CÁC FORM (Mục 2.2)
+         */
+        const TAB_META = {
+            'xe-vao-ra': { title: 'Hệ thống quản lý bãi giữ xe - Xe vào / Xe ra', code: 'frmXeVaoRa' },
+            've-thang': { title: 'Hệ thống quản lý bãi giữ xe - Quản lý vé tháng', code: 'frmVeThang' },
+            'thanh-toan': { title: 'Hệ thống quản lý bãi giữ xe - Thanh toán và hóa đơn', code: 'frmThanhToan' },
+            'mat-ve': { title: 'Hệ thống quản lý bãi giữ xe - Xử lý mất vé', code: 'frmXuLyMatVe' },
+            'bao-cao': { title: 'Hệ thống quản lý bãi giữ xe - Thống kê và báo cáo', code: 'frmBaoCao' }
+        };
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                if (btn.dataset.tab === tabId) {
+                    btn.classList.add('bg-srsBlue', 'text-white', 'shadow-xs');
+                    btn.classList.remove('text-slate-700', 'hover:bg-slate-100');
+                } else {
+                    btn.classList.remove('bg-srsBlue', 'text-white', 'shadow-xs');
+                    btn.classList.add('text-slate-700', 'hover:bg-slate-100');
+                }
+            });
+
+            const meta = TAB_META[tabId];
+            document.getElementById('main-header-title').textContent = meta.title;
+            document.getElementById('current-form-code').textContent = meta.code;
+
+            // Làm mới dữ liệu từng form khi mở
+            if (tabId === 'xe-vao-ra') refreshXeVaoRaUI();
+            if (tabId === 've-thang') refreshVeThangUI();
+            if (tabId === 'thanh-toan') refreshThanhToanUI();
+            if (tabId === 'mat-ve') refreshMatVeUI();
+            if (tabId === 'bao-cao') generateReport();
+        }
+
+        /**
+         * 3. NGHIỆP VỤ XE VÀO / XE RA (VeLuotBUS - Sơ đồ 2.1.2 & 2.1.3)
+         */
+        function refreshXeVaoRaUI() {
+            updateAvailableSlotDropdown();
+            updateParkingCapacityStats();
+            renderActiveVehiclesTable();
+        }
+
+        function updateAvailableSlotDropdown() {
+            const loaiXe = document.getElementById('vr-loaiXe').value;
+            const select = document.getElementById('vr-viTri');
+            const emptySlots = ParkingDB.VITRIDO.filter(v => v.loaiCho === loaiXe && v.trangThai === 'Trống');
+            
+            select.innerHTML = '';
+            if (emptySlots.length === 0) {
+                select.innerHTML = `<option value="">-- Hết vị trí trống (${loaiXe}) --</option>`;
+            } else {
+                emptySlots.forEach(s => {
+                    select.innerHTML += `<option value="${s.maVT}">${s.viTri} (${s.loaiCho})</option>`;
+                });
+            }
+        }
+
+        function updateParkingCapacityStats() {
+            const activeTickets = ParkingDB.VELUOT.filter(v => v.trangThai === 'Đang gửi' || v.trangThai === 'Mất vé');
+            const counts = { 'Xe máy': 0, 'Ô tô': 0, 'Xe đạp': 0 };
+            activeTickets.forEach(t => {
+                const xe = ParkingDB.XE.find(x => x.maXe === t.maXe);
+                if (xe && counts[xe.loaiXe] !== undefined) counts[xe.loaiXe]++;
+            });
+
+            const freeXM = ParkingDB.CAPACITY['Xe máy'] - counts['Xe máy'];
+            const freeOT = ParkingDB.CAPACITY['Ô tô'] - counts['Ô tô'];
+            const freeXD = ParkingDB.CAPACITY['Xe đạp'] - counts['Xe đạp'];
+
+            document.getElementById('stat-slots-xemay').textContent = `${freeXM} / ${ParkingDB.CAPACITY['Xe máy']} chỗ trống`;
+            document.getElementById('stat-slots-oto').textContent = `${freeOT} / ${ParkingDB.CAPACITY['Ô tô']} chỗ trống`;
+            document.getElementById('stat-slots-xedap').textContent = `${freeXD} / ${ParkingDB.CAPACITY['Xe đạp']} chỗ trống`;
+
+            const statusEl = document.getElementById('stat-parking-status');
+            if (freeXM + freeOT + freeXD > 0) {
+                statusEl.textContent = 'Còn chỗ';
+                statusEl.className = 'font-bold text-srsGreen bg-green-50 border border-green-200 px-3 py-1 rounded-full text-sm';
+            } else {
+                statusEl.textContent = 'Hết chỗ';
+                statusEl.className = 'font-bold text-srsRed bg-red-50 border border-red-200 px-3 py-1 rounded-full text-sm';
+            }
+        }
+
+        function checkMonthlyPassHint() {
+            const bienSo = document.getElementById('vr-bienSo').value.trim().toUpperCase();
+            const badge = document.getElementById('vr-monthly-badge');
+            const hasValidPass = hasActiveMonthlyPass(bienSo);
+            if (hasValidPass) {
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        function hasActiveMonthlyPass(bienSo) {
+            if (!bienSo) return false;
+            const xe = ParkingDB.XE.find(x => x.bienSo.toUpperCase() === bienSo.toUpperCase());
+            if (!xe) return false;
+            const today = new Date().toISOString().split('T')[0];
+            return ParkingDB.VETHANG.some(vt => vt.maXe === xe.maXe && vt.trangThai !== 'Đã khóa' && vt.ngayHetHan >= today);
+        }
+
+        // Nghiệp vụ: VeLuotBUS.ghiNhanVao(bienSo, loaiXe)
+        function handleVehicleIn() {
+            const bienSo = document.getElementById('vr-bienSo').value.trim().toUpperCase();
+            const loaiXe = document.getElementById('vr-loaiXe').value;
+            const maVT = Number(document.getElementById('vr-viTri').value);
+
+            if (!bienSo) {
+                showToast('Vui lòng nhập biển số xe!', 'warning');
+                return;
+            }
+
+            // Ràng buộc 2.4.3: Một xe không thể có hai vé lượt "Đang gửi" cùng lúc
+            let xe = ParkingDB.XE.find(x => x.bienSo.toUpperCase() === bienSo);
+            if (xe) {
+                const existingTicket = ParkingDB.VELUOT.find(v => v.maXe === xe.maXe && v.trangThai === 'Đang gửi');
+                if (existingTicket) {
+                    showToast(`Xe <strong>${bienSo}</strong> đang gửi trong bãi (Mã vé: ${existingTicket.maVe})!`, 'error');
+                    return;
+                }
+            }
+
+            // Kiểm tra vị trí đỗ trống
+            const slot = ParkingDB.VITRIDO.find(v => v.maVT === maVT && v.trangThai === 'Trống');
+            if (!slot) {
+                showToast(`Hết vị trí đỗ trống phù hợp cho ${loaiXe}!`, 'error');
+                return;
+            }
+
+            // Tìm hoặc thêm xe (XeDAO.timHoacThemXe)
+            if (!xe) {
+                const newMaXe = ParkingDB.XE.length ? Math.max(...ParkingDB.XE.map(x => x.maXe)) + 1 : 1;
+                xe = { maXe: newMaXe, maKH: null, bienSo, mauSac: 'Chưa rõ', loaiXe, trangThai: 'Trong bãi' };
+                ParkingDB.XE.push(xe);
+            } else {
+                xe.loaiXe = loaiXe;
+                xe.trangThai = 'Trong bãi';
+            }
+
+            // Sinh mã vé, số thứ tự, mã xác nhận
+            const newMaVe = ParkingDB.VELUOT.length ? Math.max(...ParkingDB.VELUOT.map(v => v.maVe)) + 1 : 1001;
+            const soThuTu = ParkingDB.VELUOT.length + 1;
+            const maXacNhan = 'XN-' + Math.floor(10000 + Math.random() * 90000);
+            const gioVao = new Date().toISOString();
+            const isMonthly = hasActiveMonthlyPass(bienSo);
+
+            const newTicket = {
+                maVe: newMaVe,
+                maXe: xe.maXe,
+                maVT: slot.maVT,
+                maTK: currentUser ? currentUser.maTK : 1,
+                soThuTu,
+                gioVao,
+                gioRa: null,
+                trangThai: 'Đang gửi',
+                maXacNhan,
+                daThanhToan: isMonthly // Vé tháng tự động miễn phí vé lượt
+            };
+
+            ParkingDB.VELUOT.unshift(newTicket);
+            slot.trangThai = 'Có xe';
+            saveDB();
+
+            document.getElementById('vr-maVe').value = newMaVe;
+            document.getElementById('vr-maXacNhan').value = maXacNhan;
+
+            triggerBarrieAnimation('Mở barie cổng vào - Mời xe vào vị trí ' + slot.viTri);
+            refreshXeVaoRaUI();
+            showToast(`Ghi nhận xe vào thành công! Mã vé: <strong>${newMaVe}</strong> • Vị trí: <strong>${slot.viTri}</strong>`, 'success');
+
+            // Hiển thị thẻ vé lượt để in
+            showParkingTicketModal(newTicket, xe, slot);
+        }
+
+        function showParkingTicketModal(ticket, xe, slot) {
+            const html = `
+                <div class="border-2 border-dashed border-slate-400 rounded-xl p-5 bg-slate-50 text-center space-y-3">
+                    <div class="text-xs uppercase tracking-widest text-slate-500 font-bold">Bãi giữ xe Trung tâm ICTU</div>
+                    <h4 class="text-xl font-extrabold text-srsBlue">VÉ LƯỢT GỬI XE</h4>
+                    <div class="text-3xl font-mono font-extrabold text-slate-900 tracking-wider bg-white py-2 rounded-lg border border-slate-200">
+                        #${ticket.maVe}
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-left text-sm pt-2">
+                        <div class="text-slate-500">Biển số xe:</div>
+                        <div class="font-bold font-mono text-right">${xe.bienSo}</div>
+                        <div class="text-slate-500">Loại xe:</div>
+                        <div class="font-semibold text-right">${xe.loaiXe}</div>
+                        <div class="text-slate-500">Vị trí đỗ:</div>
+                        <div class="font-bold font-mono text-srsBlue text-right">${slot.viTri}</div>
+                        <div class="text-slate-500">Giờ vào:</div>
+                        <div class="font-mono text-right">${formatDateTimeVN(ticket.gioVao)}</div>
+                        <div class="text-slate-500">Mã xác nhận:</div>
+                        <div class="font-bold font-mono text-srsRed text-right">${ticket.maXacNhan}</div>
+                    </div>
+                    <div class="text-[11px] text-slate-500 pt-2 border-t border-slate-200">
+                        Vui lòng giữ vé cẩn thận. Mất vé phạt 30.000đ (Xe máy) / 100.000đ (Ô tô).
+                    </div>
+                </div>
+            `;
+            openModal('<i class="fa-solid fa-ticket"></i> <span>In vé lượt xe vào</span>', html, `
+                <button onclick="printHtmlContent(\`${html.replace(/`/g, '\\`')}\`)" class="bg-srsBlue text-white px-4 py-2 rounded-lg text-sm font-semibold">
+                    <i class="fa-solid fa-print mr-1"></i> In vé
+                </button>
+                <button onclick="closeModal()" class="bg-srsGray text-white px-4 py-2 rounded-lg text-sm font-semibold">Đóng</button>
+            `);
+        }
+
+        // Nghiệp vụ: VeLuotBUS.ghiNhanRa(maVe, maXacNhan)
+        function handleVehicleOut() {
+            const maVe = Number(document.getElementById('vr-maVe').value.trim());
+            const maXacNhan = document.getElementById('vr-maXacNhan').value.trim().toUpperCase();
+
+            if (!maVe) {
+                showToast('Vui lòng nhập hoặc chọn Mã vé cần cho xe ra!', 'warning');
+                return;
+            }
+
+            const ticket = ParkingDB.VELUOT.find(v => v.maVe === maVe && (v.trangThai === 'Đang gửi' || v.trangThai === 'Mất vé'));
+            if (!ticket) {
+                showToast(`Không tìm thấy vé lượt #${maVe} đang gửi trong bãi!`, 'error');
+                return;
+            }
+
+            const xe = ParkingDB.XE.find(x => x.maXe === ticket.maXe);
+
+            // Kiểm tra đối chiếu mã xác nhận (nếu chưa xử lý mất vé)
+            if (ticket.trangThai !== 'Mất vé' && ticket.maXacNhan !== maXacNhan) {
+                openModal('<i class="fa-solid fa-circle-exclamation text-amber-300"></i> <span>Sai mã xác nhận / Mất vé</span>', `
+                    <p class="text-sm text-slate-700 mb-3">Mã xác nhận không khớp với vé <strong>#${maVe}</strong> (Biển số: <strong>${xe.bienSo}</strong>).</p>
+                    <p class="text-xs text-slate-500">Nếu khách hàng làm mất vé, vui lòng chuyển sang quy trình xử lý mất vé theo đúng quy định.</p>
+                `, `
+                    <button onclick="closeModal(); goToLostTicket('${xe.bienSo}')" class="bg-srsRed text-white px-4 py-2 rounded-lg text-sm font-semibold">
+                        <i class="fa-solid fa-triangle-exclamation mr-1"></i> Chuyển sang Xử lý mất vé
+                    </button>
+                    <button onclick="closeModal()" class="bg-srsGray text-white px-4 py-2 rounded-lg text-sm font-semibold">Đóng</button>
+                `);
+                return;
+            }
+
+            // Kiểm tra đã thanh toán chưa (hoặc có vé tháng còn hạn)
+            const isMonthly = hasActiveMonthlyPass(xe.bienSo);
+            if (!ticket.daThanhToan && !isMonthly) {
+                openModal('<i class="fa-solid fa-hand-holding-dollar text-amber-300"></i> <span>Vé chưa thanh toán</span>', `
+                    <p class="text-sm text-slate-700 mb-3">Vé lượt <strong>#${maVe}</strong> (Biển số: <strong>${xe.bienSo}</strong>) chưa hoàn tất thanh toán phí gửi xe.</p>
+                    <p class="text-xs text-slate-500">Hệ thống yêu cầu thanh toán trước khi mở barie cho xe ra.</p>
+                `, `
+                    <button onclick="closeModal(); goToPayment('${maVe}')" class="bg-srsBlue text-white px-4 py-2 rounded-lg text-sm font-semibold">
+                        <i class="fa-solid fa-arrow-right mr-1"></i> Chuyển sang Thu ngân (Thanh toán)
+                    </button>
+                    <button onclick="closeModal()" class="bg-srsGray text-white px-4 py-2 rounded-lg text-sm font-semibold">Đóng</button>
+                `);
+                return;
+            }
+
+            // Cập nhật xe ra & Giải phóng vị trí đỗ
+            ticket.gioRa = new Date().toISOString();
+            ticket.trangThai = 'Đã ra';
+            if (xe) xe.trangThai = 'Ngoài bãi';
+
+            const slot = ParkingDB.VITRIDO.find(s => s.maVT === ticket.maVT);
+            if (slot) slot.trangThai = 'Trống';
+
+            saveDB();
+            triggerBarrieAnimation(`Mở barie cổng ra - Xe ${xe.bienSo} đã rời bãi`);
+            resetXeVaoRaForm();
+            refreshXeVaoRaUI();
+            showToast(`Ghi nhận xe ra thành công! Biển số <strong>${xe.bienSo}</strong> đã rời bãi.`, 'success');
+        }
+
+        function triggerBarrieAnimation(msg) {
+            const arm = document.getElementById('barrie-arm');
+            const text = document.getElementById('barrie-text');
+            arm.classList.add('barrie-open');
+            text.textContent = msg;
+            text.className = 'text-srsGreen font-semibold mt-0.5';
+            setTimeout(() => {
+                arm.classList.remove('barrie-open');
+                text.textContent = 'Đang đóng - Chờ quét vé';
+                text.className = 'text-slate-500 mt-0.5';
+            }, 4000);
+        }
+
+        function resetXeVaoRaForm() {
+            document.getElementById('vr-bienSo').value = '';
+            document.getElementById('vr-maVe').value = '';
+            document.getElementById('vr-maXacNhan').value = '';
+            document.getElementById('vr-monthly-badge').classList.add('hidden');
+            updateAvailableSlotDropdown();
+        }
+
+        function selectActiveTicketRow(maVe) {
+            const ticket = ParkingDB.VELUOT.find(v => v.maVe === maVe);
+            if (!ticket) return;
+            const xe = ParkingDB.XE.find(x => x.maXe === ticket.maXe);
+            document.getElementById('vr-bienSo').value = xe ? xe.bienSo : '';
+            document.getElementById('vr-loaiXe').value = xe ? xe.loaiXe : 'Xe máy';
+            document.getElementById('vr-maVe').value = ticket.maVe;
+            document.getElementById('vr-maXacNhan').value = ticket.maXacNhan;
+            checkMonthlyPassHint();
+            showToast(`Đã chọn vé <strong>#${maVe}</strong> (${xe.bienSo}). Nhấn "Xe ra" để xử lý.`, 'info');
+        }
+
+        function renderActiveVehiclesTable() {
+            const keyword = (document.getElementById('vr-search')?.value || '').trim().toUpperCase();
+            const tbody = document.getElementById('active-vehicles-tbody');
+            const activeTickets = ParkingDB.VELUOT.filter(v => v.trangThai === 'Đang gửi' || v.trangThai === 'Mất vé');
+
+            document.getElementById('active-vehicles-count').textContent = activeTickets.length;
+
+            const filtered = activeTickets.filter(t => {
+                const xe = ParkingDB.XE.find(x => x.maXe === t.maXe);
+                return !keyword || String(t.maVe).includes(keyword) || (xe && xe.bienSo.toUpperCase().includes(keyword));
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="9" class="py-6 text-center text-slate-400">Không có xe nào đang gửi phù hợp.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(t => {
+                const xe = ParkingDB.XE.find(x => x.maXe === t.maXe) || { bienSo: '---', loaiXe: '---' };
+                const slot = ParkingDB.VITRIDO.find(s => s.maVT === t.maVT) || { viTri: '---' };
+                const isMonthly = hasActiveMonthlyPass(xe.bienSo);
+                const paidBadge = (t.daThanhToan || isMonthly)
+                    ? `<span class="bg-emerald-100 text-emerald-800 text-xs font-semibold px-2 py-0.5 rounded-full">${isMonthly ? 'Vé tháng' : 'Đã thanh toán'}</span>`
+                    : `<span class="bg-amber-100 text-amber-800 text-xs font-semibold px-2 py-0.5 rounded-full">Chưa thanh toán</span>`;
+
+                const statusBadge = t.trangThai === 'Mất vé'
+                    ? `<span class="bg-red-100 text-red-700 text-xs font-bold px-2 py-0.5 rounded-full">Mất vé</span>`
+                    : `<span class="text-slate-700 font-medium">Đang gửi</span>`;
+
+                return `
+                    <tr onclick="selectActiveTicketRow(${t.maVe})" class="hover:bg-blue-50/70 cursor-pointer transition">
+                        <td class="py-2.5 px-4 font-mono font-bold text-srsBlue">${t.maVe}</td>
+                        <td class="py-2.5 px-4 font-mono font-semibold">${xe.bienSo}</td>
+                        <td class="py-2.5 px-4">${xe.loaiXe}</td>
+                        <td class="py-2.5 px-4 font-mono">${formatTimeOnly(t.gioVao)}</td>
+                        <td class="py-2.5 px-4 font-mono">${slot.viTri}</td>
+                        <td class="py-2.5 px-4 font-mono text-slate-600">${t.maXacNhan}</td>
+                        <td class="py-2.5 px-4">${paidBadge}</td>
+                        <td class="py-2.5 px-4">${statusBadge}</td>
+                        <td class="py-2.5 px-4 text-right space-x-1" onclick="event.stopPropagation()">
+                            ${(!t.daThanhToan && !isMonthly) ? `
+                                <button onclick="goToPayment('${t.maVe}')" class="text-xs bg-srsBlue text-white px-2.5 py-1 rounded hover:bg-srsBlueDark">Tính phí</button>
+                            ` : ''}
+                            <button onclick="goToLostTicket('${xe.bienSo}')" class="text-xs bg-slate-200 text-slate-700 px-2 py-1 rounded hover:bg-red-100 hover:text-red-700" title="Báo mất vé">Mất vé</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function goToPayment(ticketCode) {
+            switchTab('thanh-toan');
+            document.getElementById('tt-maVeInput').value = ticketCode;
+            calculatePaymentFee();
+        }
+
+        function goToLostTicket(bienSo) {
+            switchTab('mat-ve');
+            resetLostTicketProcess();
+            document.getElementById('mv-bienSo').value = bienSo;
+            processLostTicketStep(1);
+        }
+
+        /**
+         * 4. NGHIỆP VỤ QUẢN LÝ VÉ THÁNG (VeThangBUS - Sơ đồ 2.1.4)
+         */
+        function refreshVeThangUI() {
+            const today = new Date().toISOString().split('T')[0];
+            if (!document.getElementById('vt-ngayBatDau').value) {
+                document.getElementById('vt-ngayBatDau').value = today;
+            }
+            calculateMonthlyPass();
+            renderMonthlyPassesTable();
+        }
+
+        function calculateMonthlyPass() {
+            const loaiXe = document.getElementById('vt-loaiXe').value;
+            const startStr = document.getElementById('vt-ngayBatDau').value;
+            const months = Number(document.getElementById('vt-soThang').value);
+
+            const unitPrices = { 'Xe máy': 150000, 'Ô tô': 1200000, 'Xe đạp': 50000 };
+            const totalFee = (unitPrices[loaiXe] || 150000) * months;
+            document.getElementById('vt-phiDangKy').value = formatCurrency(totalFee);
+
+            if (startStr) {
+                const startDate = new Date(startStr);
+                startDate.setMonth(startDate.getMonth() + months);
+                document.getElementById('vt-ngayHetHan').value = startDate.toISOString().split('T')[0];
+            }
+        }
+
+        function handleRegisterMonthlyPass() {
+            const hoTen = document.getElementById('vt-hoTen').value.trim();
+            const sdt = document.getElementById('vt-sdt').value.trim();
+            const bienSo = document.getElementById('vt-bienSo').value.trim().toUpperCase();
+            const loaiXe = document.getElementById('vt-loaiXe').value;
+            const ngayBatDau = document.getElementById('vt-ngayBatDau').value;
+            const ngayHetHan = document.getElementById('vt-ngayHetHan').value;
+            const months = Number(document.getElementById('vt-soThang').value);
+
+            if (!hoTen || !sdt || !bienSo || !ngayBatDau) {
+                showToast('Vui lòng nhập đầy đủ Họ tên, SĐT, Biển số và Ngày bắt đầu!', 'warning');
+                return;
+            }
+
+            // Ràng buộc 2.4.3: Một biển số không được có hai vé tháng còn hạn trùng thời gian
+            if (hasActiveMonthlyPass(bienSo)) {
+                showToast(`Biển số <strong>${bienSo}</strong> đã có vé tháng còn hạn! Vui lòng sử dụng chức năng <strong>Gia hạn</strong>.`, 'error');
+                return;
+            }
+
+            // Tạo/tìm Khách hàng
+            let kh = ParkingDB.KHACHHANG.find(k => k.sdt === sdt);
+            if (!kh) {
+                kh = {
+                    maKH: 'KH' + String(ParkingDB.KHACHHANG.length + 1).padStart(2, '0'),
+                    maTK: null,
+                    hoTen,
+                    sdt,
+                    diaChi: 'Thái Nguyên'
+                };
+                ParkingDB.KHACHHANG.push(kh);
+            }
+
+            // Tạo/tìm Xe
+            let xe = ParkingDB.XE.find(x => x.bienSo.toUpperCase() === bienSo);
+            if (!xe) {
+                const newMaXe = ParkingDB.XE.length ? Math.max(...ParkingDB.XE.map(x => x.maXe)) + 1 : 1;
+                xe = { maXe: newMaXe, maKH: kh.maKH, bienSo, mauSac: 'Chưa rõ', loaiXe, trangThai: 'Ngoài bãi' };
+                ParkingDB.XE.push(xe);
+            } else {
+                xe.maKH = kh.maKH;
+                xe.loaiXe = loaiXe;
+            }
+
+            const unitPrices = { 'Xe máy': 150000, 'Ô tô': 1200000, 'Xe đạp': 50000 };
+            const phiDangKy = unitPrices[loaiXe] * months;
+            const newMaVeThang = 'T' + String(12 + ParkingDB.VETHANG.length).padStart(3, '0');
+
+            const newPass = {
+                maVeThang: newMaVeThang,
+                maKH: kh.maKH,
+                maXe: xe.maXe,
+                ngayDangKy: new Date().toISOString().split('T')[0],
+                ngayBatDau,
+                ngayHetHan,
+                phiDangKy,
+                trangThai: 'Còn hạn',
+                daThanhToan: false
+            };
+
+            ParkingDB.VETHANG.unshift(newPass);
+            saveDB();
+            renderMonthlyPassesTable();
+            showToast(`Đăng ký vé tháng <strong>${newMaVeThang}</strong> thành công! Chuyển sang thanh toán phí.`, 'success');
+            goToPayment(newMaVeThang);
+        }
+
+        function handleRenewMonthlyPass() {
+            const selectedId = document.getElementById('vt-selected-id').value;
+            if (!selectedId) {
+                showToast('Vui lòng chọn một vé tháng trong bảng bên phải để gia hạn!', 'warning');
+                return;
+            }
+            const pass = ParkingDB.VETHANG.find(v => v.maVeThang === selectedId);
+            if (!pass) return;
+
+            const months = Number(document.getElementById('vt-soThang').value);
+            const loaiXe = document.getElementById('vt-loaiXe').value;
+            const unitPrices = { 'Xe máy': 150000, 'Ô tô': 1200000, 'Xe đạp': 50000 };
+            const addFee = unitPrices[loaiXe] * months;
+
+            const currentEnd = new Date(pass.ngayHetHan);
+            const baseDate = currentEnd > new Date() ? currentEnd : new Date();
+            baseDate.setMonth(baseDate.getMonth() + months);
+
+            pass.ngayHetHan = baseDate.toISOString().split('T')[0];
+            pass.phiDangKy = addFee;
+            pass.trangThai = 'Còn hạn';
+            pass.daThanhToan = false;
+
+            saveDB();
+            renderMonthlyPassesTable();
+            showToast(`Gia hạn vé tháng <strong>${pass.maVeThang}</strong> thêm ${months} tháng thành công!`, 'success');
+            goToPayment(pass.maVeThang);
+        }
+
+        function handleLockMonthlyPass() {
+            const selectedId = document.getElementById('vt-selected-id').value;
+            if (!selectedId) {
+                showToast('Vui lòng chọn một vé tháng trong bảng bên phải để khóa!', 'warning');
+                return;
+            }
+            const pass = ParkingDB.VETHANG.find(v => v.maVeThang === selectedId);
+            if (!pass) return;
+
+            pass.trangThai = 'Đã khóa';
+            saveDB();
+            renderMonthlyPassesTable();
+            showToast(`Đã khóa vé tháng <strong>${pass.maVeThang}</strong>.`, 'warning');
+        }
+
+        function selectMonthlyPassRow(maVeThang) {
+            const pass = ParkingDB.VETHANG.find(v => v.maVeThang === maVeThang);
+            if (!pass) return;
+            const kh = ParkingDB.KHACHHANG.find(k => k.maKH === pass.maKH);
+            const xe = ParkingDB.XE.find(x => x.maXe === pass.maXe);
+
+            document.getElementById('vt-selected-id').value = pass.maVeThang;
+            document.getElementById('vt-hoTen').value = kh ? kh.hoTen : '';
+            document.getElementById('vt-sdt').value = kh ? kh.sdt : '';
+            document.getElementById('vt-bienSo').value = xe ? xe.bienSo : '';
+            document.getElementById('vt-loaiXe').value = xe ? xe.loaiXe : 'Xe máy';
+            document.getElementById('vt-ngayBatDau').value = pass.ngayBatDau;
+            document.getElementById('vt-ngayHetHan').value = pass.ngayHetHan;
+            document.getElementById('vt-phiDangKy').value = formatCurrency(pass.phiDangKy);
+
+            showToast(`Đã chọn vé tháng <strong>${maVeThang}</strong>. Bạn có thể bấm Gia hạn hoặc Khóa vé.`, 'info');
+        }
+
+        function resetMonthlyForm() {
+            document.getElementById('vt-selected-id').value = '';
+            document.getElementById('vt-hoTen').value = '';
+            document.getElementById('vt-sdt').value = '';
+            document.getElementById('vt-bienSo').value = '';
+            document.getElementById('vt-ngayBatDau').value = new Date().toISOString().split('T')[0];
+            calculateMonthlyPass();
+        }
+
+        function renderMonthlyPassesTable() {
+            const keyword = (document.getElementById('vt-search')?.value || '').trim().toUpperCase();
+            const tbody = document.getElementById('monthly-passes-tbody');
+
+            const filtered = ParkingDB.VETHANG.filter(vt => {
+                const kh = ParkingDB.KHACHHANG.find(k => k.maKH === vt.maKH);
+                const xe = ParkingDB.XE.find(x => x.maXe === vt.maXe);
+                return !keyword ||
+                    vt.maVeThang.toUpperCase().includes(keyword) ||
+                    (kh && kh.hoTen.toUpperCase().includes(keyword)) ||
+                    (xe && xe.bienSo.toUpperCase().includes(keyword));
+            });
+
+            tbody.innerHTML = filtered.map(vt => {
+                const kh = ParkingDB.KHACHHANG.find(k => k.maKH === vt.maKH) || { hoTen: '---' };
+                const xe = ParkingDB.XE.find(x => x.maXe === vt.maXe) || { bienSo: '---' };
+                
+                let badgeClass = 'bg-emerald-100 text-emerald-800';
+                if (vt.trangThai === 'Sắp hết') badgeClass = 'bg-amber-100 text-amber-800';
+                if (vt.trangThai === 'Hết hạn' || vt.trangThai === 'Đã khóa') badgeClass = 'bg-red-100 text-red-700';
+
+                return `
+                    <tr onclick="selectMonthlyPassRow('${vt.maVeThang}')" class="hover:bg-blue-50/70 cursor-pointer transition">
+                        <td class="py-2.5 px-3 font-mono font-bold text-srsBlue">${vt.maVeThang}</td>
+                        <td class="py-2.5 px-3 font-medium">${kh.hoTen}</td>
+                        <td class="py-2.5 px-3 font-mono">${xe.bienSo}</td>
+                        <td class="py-2.5 px-3 font-mono">${formatDateVN(vt.ngayHetHan)}</td>
+                        <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold ${badgeClass}">${vt.trangThai}</span></td>
+                        <td class="py-2.5 px-3 text-right" onclick="event.stopPropagation()">
+                            ${!vt.daThanhToan ? `
+                                <button onclick="goToPayment('${vt.maVeThang}')" class="text-xs bg-srsBlue text-white px-2.5 py-1 rounded hover:bg-srsBlueDark">Thu phí</button>
+                            ` : `<span class="text-xs text-slate-500 font-mono">${formatCurrency(vt.phiDangKy)}</span>`}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        /**
+         * 5. NGHIỆP VỤ THANH TOÁN VÀ LẬP HÓA ĐƠN (ThanhToanBUS - Sơ đồ 2.1.5)
+         */
+        function refreshThanhToanUI() {
+            const select = document.getElementById('tt-quick-select');
+            select.innerHTML = '<option value="">-- Chọn vé chờ thanh toán --</option>';
+
+            ParkingDB.VELUOT.filter(v => !v.daThanhToan && v.trangThai !== 'Đã ra').forEach(v => {
+                const xe = ParkingDB.XE.find(x => x.maXe === v.maXe);
+                select.innerHTML += `<option value="${v.maVe}">Vé lượt #${v.maVe} - ${xe ? xe.bienSo : ''}</option>`;
+            });
+
+            ParkingDB.VETHANG.filter(vt => !vt.daThanhToan).forEach(vt => {
+                const xe = ParkingDB.XE.find(x => x.maXe === vt.maXe);
+                select.innerHTML += `<option value="${vt.maVeThang}">Vé tháng ${vt.maVeThang} - ${xe ? xe.bienSo : ''}</option>`;
+            });
+        }
+
+        function selectUnpaidTicket(val) {
+            if (!val) return;
+            document.getElementById('tt-maVeInput').value = val;
+            calculatePaymentFee();
+        }
+
+        function calculatePaymentFee() {
+            const code = document.getElementById('tt-maVeInput').value.trim().toUpperCase();
+            if (!code) {
+                showToast('Vui lòng nhập Mã vé lượt hoặc Mã vé tháng!', 'warning');
+                return;
+            }
+
+            // Kiểm tra Vé tháng trước (nếu bắt đầu bằng T)
+            const monthlyPass = ParkingDB.VETHANG.find(vt => vt.maVeThang.toUpperCase() === code);
+            if (monthlyPass) {
+                const xe = ParkingDB.XE.find(x => x.maXe === monthlyPass.maXe);
+                const kh = ParkingDB.KHACHHANG.find(k => k.maKH === monthlyPass.maKH);
+                currentPaymentContext = {
+                    type: 'VETHANG',
+                    id: monthlyPass.maVeThang,
+                    bienSo: xe ? xe.bienSo : '---',
+                    loaiHinh: `Đăng ký / Gia hạn vé tháng (${xe ? xe.loaiXe : ''})`,
+                    gioVao: formatDateVN(monthlyPass.ngayBatDau),
+                    gioRa: formatDateVN(monthlyPass.ngayHetHan),
+                    thoiGianGui: `Khách hàng: ${kh ? kh.hoTen : ''}`,
+                    soTien: monthlyPass.phiDangKy,
+                    daThanhToan: monthlyPass.daThanhToan
+                };
+                renderPaymentDetails();
+                return;
+            }
+
+            // Kiểm tra Vé lượt
+            const ticket = ParkingDB.VELUOT.find(v => String(v.maVe) === code);
+            if (!ticket) {
+                showToast(`Không tìm thấy vé có mã <strong>${code}</strong> trong hệ thống!`, 'error');
+                return;
+            }
+
+            const xe = ParkingDB.XE.find(x => x.maXe === ticket.maXe);
+            const now = new Date();
+            const inTime = new Date(ticket.gioVao);
+            const diffMs = Math.max(0, now - inTime);
+            const totalMinutes = Math.floor(diffMs / 60000);
+            const hours = Math.floor(totalMinutes / 60);
+            const mins = totalMinutes % 60;
+
+            // Tính phí theo loại xe + phụ phí mất vé nếu có
+            let baseFee = 5000;
+            if (xe.loaiXe === 'Ô tô') baseFee = Math.max(1, Math.ceil(hours / 2)) * 20000;
+            else if (xe.loaiXe === 'Xe đạp') baseFee = 3000;
+            else baseFee = hours > 12 ? 10000 : 5000;
+
+            let lostFee = 0;
+            if (ticket.trangThai === 'Mất vé') {
+                lostFee = xe.loaiXe === 'Ô tô' ? 100000 : 30000;
+            }
+
+            const totalFee = baseFee + lostFee;
+
+            currentPaymentContext = {
+                type: 'VELUOT',
+                id: ticket.maVe,
+                bienSo: xe ? xe.bienSo : '---',
+                loaiHinh: ticket.trangThai === 'Mất vé' ? `Vé lượt (${xe.loaiXe}) + Phạt mất vé` : `Vé lượt (${xe.loaiXe})`,
+                gioVao: formatDateTimeVN(ticket.gioVao),
+                gioRa: formatDateTimeVN(now.toISOString()),
+                thoiGianGui: `${hours} giờ ${mins} phút`,
+                soTien: totalFee,
+                daThanhToan: ticket.daThanhToan
+            };
+            renderPaymentDetails();
+        }
+
+        function renderPaymentDetails() {
+            if (!currentPaymentContext) return;
+            document.getElementById('tt-bienSo').textContent = currentPaymentContext.bienSo;
+            document.getElementById('tt-loaiHinh').textContent = currentPaymentContext.loaiHinh;
+            document.getElementById('tt-gioVao').textContent = currentPaymentContext.gioVao;
+            document.getElementById('tt-gioRa').textContent = currentPaymentContext.gioRa;
+            document.getElementById('tt-thoiGianGui').textContent = currentPaymentContext.thoiGianGui;
+            document.getElementById('tt-soTien').textContent = formatCurrency(currentPaymentContext.soTien);
+            document.getElementById('tt-tongTienHD').textContent = formatCurrency(currentPaymentContext.soTien);
+            document.getElementById('tt-ngayLap').textContent = new Date().toLocaleDateString('vi-VN');
+
+            const statusEl = document.getElementById('tt-trangThai');
+            if (currentPaymentContext.daThanhToan) {
+                statusEl.textContent = 'Đã thanh toán';
+                statusEl.className = 'col-span-2 font-bold text-srsGreen';
+            } else {
+                statusEl.textContent = 'Chưa thanh toán';
+                statusEl.className = 'col-span-2 font-semibold text-amber-600';
+            }
+        }
+
+        function confirmPayment() {
+            if (!currentPaymentContext) {
+                showToast('Vui lòng nhập mã vé và bấm "Tính phí" trước!', 'warning');
+                return;
+            }
+            if (currentPaymentContext.daThanhToan) {
+                showToast('Vé này đã được thanh toán trước đó!', 'info');
+                return;
+            }
+
+            const phuongThuc = document.querySelector('input[name="tt-phuongThuc"]:checked').value;
+            const newMaTT = 'TT' + String(ParkingDB.THANHTOAN.length + 1).padStart(2, '0');
+            const newMaHD = 'HD' + String(ParkingDB.HOADON.length + 1).padStart(3, '0');
+            const todayISO = new Date().toISOString().split('T')[0];
+
+            // Lưu bảng THANHTOAN
+            ParkingDB.THANHTOAN.push({
+                maTT: newMaTT,
+                maVe: currentPaymentContext.type === 'VELUOT' ? currentPaymentContext.id : null,
+                maVeThang: currentPaymentContext.type === 'VETHANG' ? currentPaymentContext.id : null,
+                ngayTT: new Date().toISOString(),
+                soTien: currentPaymentContext.soTien,
+                phuongThuc,
+                trangThai: 'Thành công'
+            });
+
+            // Lưu bảng HOADON
+            ParkingDB.HOADON.push({
+                maHD: newMaHD,
+                maTT: newMaTT,
+                ngayLap: todayISO,
+                tongTien: currentPaymentContext.soTien,
+                trangThai: 'Đã lập'
+            });
+
+            // Cập nhật trạng thái thanh toán của vé
+            if (currentPaymentContext.type === 'VELUOT') {
+                const ticket = ParkingDB.VELUOT.find(v => v.maVe === currentPaymentContext.id);
+                if (ticket) ticket.daThanhToan = true;
+            } else {
+                const pass = ParkingDB.VETHANG.find(vt => vt.maVeThang === currentPaymentContext.id);
+                if (pass) pass.daThanhToan = true;
+            }
+
+            currentPaymentContext.daThanhToan = true;
+            currentPaymentContext.maHD = newMaHD;
+            currentPaymentContext.phuongThuc = phuongThuc;
+
+            saveDB();
+            renderPaymentDetails();
+            document.getElementById('tt-maHD').textContent = newMaHD;
+            refreshThanhToanUI();
+            showToast(`Thanh toán thành công! Đã lập hóa đơn <strong>${newMaHD}</strong> (${formatCurrency(currentPaymentContext.soTien)}).`, 'success');
+        }
+
+        function openInvoicePrintModal() {
+            if (!currentPaymentContext) {
+                showToast('Chưa có thông tin thanh toán để in hóa đơn!', 'warning');
+                return;
+            }
+            const maHD = currentPaymentContext.maHD || 'HD-TAM';
+            const html = `
+                <div class="border border-slate-300 rounded-xl p-6 bg-white space-y-4">
+                    <div class="text-center border-b border-slate-200 pb-3">
+                        <div class="font-bold text-xs uppercase text-slate-500">Bãi giữ xe Trung tâm ICTU</div>
+                        <h4 class="text-lg font-extrabold text-srsBlue mt-1">HÓA ĐƠN THU PHÍ GIỮ XE</h4>
+                        <div class="text-xs font-mono text-slate-600 mt-1">Mã HĐ: <strong>${maHD}</strong> • Ngày: ${new Date().toLocaleDateString('vi-VN')}</div>
+                    </div>
+                    <div class="space-y-2 text-sm">
+                        <div class="flex justify-between"><span class="text-slate-500">Mã vé:</span><strong class="font-mono">${currentPaymentContext.id}</strong></div>
+                        <div class="flex justify-between"><span class="text-slate-500">Biển số xe:</span><strong class="font-mono">${currentPaymentContext.bienSo}</strong></div>
+                        <div class="flex justify-between"><span class="text-slate-500">Nội dung:</span><span>${currentPaymentContext.loaiHinh}</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500">Thời gian:</span><span>${currentPaymentContext.thoiGianGui}</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500">Phương thức:</span><span>${currentPaymentContext.phuongThuc || 'Tiền mặt'}</span></div>
+                        <div class="flex justify-between border-t border-slate-200 pt-2 text-base">
+                            <span class="font-bold">Tổng thanh toán:</span>
+                            <strong class="text-srsRed text-lg">${formatCurrency(currentPaymentContext.soTien)}</strong>
+                        </div>
+                    </div>
+                    <div class="text-center text-xs text-slate-500 pt-3 border-t border-slate-100">
+                        Thu ngân lập phiếu: ${currentUser ? currentUser.hoTen : 'Thu ngân'} • Xin cảm ơn quý khách!
+                    </div>
+                </div>
+            `;
+            openModal('<i class="fa-solid fa-file-invoice"></i> <span>Xem trước & In Hóa đơn</span>', html, `
+                <button onclick="printHtmlContent(\`${html.replace(/`/g, '\\`')}\`)" class="bg-srsBlue text-white px-4 py-2 rounded-lg text-sm font-semibold">
+                    <i class="fa-solid fa-print mr-1"></i> In hóa đơn
+                </button>
+                <button onclick="closeModal()" class="bg-srsGray text-white px-4 py-2 rounded-lg text-sm font-semibold">Đóng</button>
+            `);
+        }
+
+        function resetPaymentForm() {
+            currentPaymentContext = null;
+            document.getElementById('tt-maVeInput').value = '';
+            document.getElementById('tt-bienSo').textContent = '---';
+            document.getElementById('tt-loaiHinh').textContent = '---';
+            document.getElementById('tt-gioVao').textContent = '---';
+            document.getElementById('tt-gioRa').textContent = '---';
+            document.getElementById('tt-thoiGianGui').textContent = '---';
+            document.getElementById('tt-soTien').textContent = '0 đ';
+            document.getElementById('tt-tongTienHD').textContent = '0 đ';
+            document.getElementById('tt-maHD').textContent = '(tự sinh)';
+            document.getElementById('tt-trangThai').textContent = 'Chưa thanh toán';
+        }
+
+        /**
+         * 6. NGHIỆP VỤ XỬ LÝ MẤT VÉ (XuLyMatVeBUS - Sơ đồ 2.1.6 - 5 Bước tuần tự)
+         */
+        function refreshMatVeUI() {
+            document.getElementById('mv-thoiGian').value = formatDateTimeVN(new Date().toISOString());
+            renderLostTicketsTable();
+        }
+
+        function processLostTicketStep(step) {
+            const bienSo = document.getElementById('mv-bienSo').value.trim().toUpperCase();
+            const hoTen = document.getElementById('mv-hoTen').value.trim();
+            const sdt = document.getElementById('mv-sdt').value.trim();
+            const lyDo = document.getElementById('mv-lyDo').value.trim();
+
+            if (step === 1) {
+                // Bước 1: Tiếp nhận báo mất -> Tìm vé lượt đang gửi theo biển số
+                if (!bienSo) {
+                    showToast('Vui lòng nhập Biển số xe bị mất vé!', 'warning');
+                    return;
+                }
+                const xe = ParkingDB.XE.find(x => x.bienSo.toUpperCase() === bienSo);
+                const ticket = xe ? ParkingDB.VELUOT.find(v => v.maXe === xe.maXe && (v.trangThai === 'Đang gửi' || v.trangThai === 'Mất vé')) : null;
+                if (!ticket) {
+                    showToast(`Không tìm thấy vé lượt đang gửi cho biển số <strong>${bienSo}</strong>!`, 'error');
+                    return;
+                }
+
+                lostTicketContext = { step: 1, ticket, vehicle: xe };
+                const fee = xe.loaiXe === 'Ô tô' ? 100000 : 30000;
+                document.getElementById('mv-phiMatVe').value = formatCurrency(fee);
+
+                // Điền gợi ý tên khách nếu xe đã có chủ
+                if (xe.maKH && !hoTen) {
+                    const kh = ParkingDB.KHACHHANG.find(k => k.maKH === xe.maKH);
+                    if (kh) {
+                        document.getElementById('mv-hoTen').value = kh.hoTen;
+                        document.getElementById('mv-sdt').value = kh.sdt;
+                    }
+                }
+
+                updateLostTicketStepButtons(2);
+                showToast(`Bước 1 hoàn tất: Đã tìm thấy vé <strong>#${ticket.maVe}</strong> gửi lúc ${formatTimeOnly(ticket.gioVao)}.`, 'success');
+            }
+            else if (step === 2) {
+                // Bước 2: Xác minh thông tin chủ xe và giấy tờ
+                if (!hoTen || !sdt) {
+                    showToast('Vui lòng nhập đầy đủ Họ tên khách và Số điện thoại để đối chiếu giấy tờ!', 'warning');
+                    return;
+                }
+                lostTicketContext.step = 2;
+                updateLostTicketStepButtons(3);
+                showToast('Bước 2 hoàn tất: Đã đối chiếu CCCD và giấy đăng ký xe hợp lệ.', 'success');
+            }
+            else if (step === 3) {
+                // Bước 3: Lập biên bản mất vé
+                lostTicketContext.step = 3;
+                updateLostTicketStepButtons(4);
+                showToast('Bước 3 hoàn tất: Đã lập biên bản xác nhận mất vé lượt.', 'success');
+            }
+            else if (step === 4) {
+                // Bước 4: Xác nhận mất vé -> Đổi trạng thái vé lượt thành "Mất vé" & lưu XULYMATVE
+                const { ticket, vehicle } = lostTicketContext;
+                const fee = vehicle.loaiXe === 'Ô tô' ? 100000 : 30000;
+                ticket.trangThai = 'Mất vé';
+                ticket.daThanhToan = false;
+
+                const newMaXL = 'XL' + String(ParkingDB.XULYMATVE.length + 1).padStart(2, '0');
+                const record = {
+                    maXL: newMaXL,
+                    maVe: ticket.maVe,
+                    bienSo: vehicle.bienSo,
+                    khachHang: hoTen,
+                    sdt,
+                    lyDoMatVe: lyDo || 'Làm rơi vé',
+                    phiMatVe: fee,
+                    trangThai: 'Đang xử lý',
+                    thoiGianBaoMat: document.getElementById('mv-thoiGian').value
+                };
+                ParkingDB.XULYMATVE.unshift(record);
+                lostTicketContext.record = record;
+                lostTicketContext.step = 4;
+
+                saveDB();
+                renderLostTicketsTable();
+                updateLostTicketStepButtons(5);
+                showToast(`Bước 4 hoàn tất: Đã lưu hồ sơ <strong>${newMaXL}</strong>, trạng thái vé #${ticket.maVe} chuyển thành "Mất vé".`, 'warning');
+            }
+            else if (step === 5) {
+                // Bước 5: Cấp lại vé / Hoàn tất xử lý & chuyển thanh toán
+                if (lostTicketContext.record) {
+                    lostTicketContext.record.trangThai = 'Hoàn tất';
+                }
+                saveDB();
+                renderLostTicketsTable();
+                showToast('Bước 5 hoàn tất: Đã cấp xác nhận xử lý mất vé! Chuyển sang Thanh toán phí mất vé.', 'success');
+                const ticketId = lostTicketContext.ticket.maVe;
+                resetLostTicketProcess();
+                goToPayment(ticketId);
+            }
+        }
+
+        function updateLostTicketStepButtons(activeStep) {
+            for (let i = 1; i <= 5; i++) {
+                const btn = document.getElementById(`btn-mv-step${i}`);
+                const icon = document.getElementById(`icon-mv-step${i}`);
+                btn.disabled = i !== activeStep;
+                if (i < activeStep) {
+                    icon.className = 'fa-solid fa-circle-check text-amber-300';
+                } else if (i === activeStep) {
+                    icon.className = 'fa-solid fa-circle-dot animate-pulse';
+                } else {
+                    icon.className = 'fa-regular fa-circle';
+                }
+            }
+            document.getElementById('mv-step-status').textContent = `Sẵn sàng thực hiện Bước ${activeStep}/5`;
+        }
+
+        function resetLostTicketProcess() {
+            lostTicketContext = { step: 0, ticket: null, vehicle: null };
+            document.getElementById('mv-bienSo').value = '';
+            document.getElementById('mv-hoTen').value = '';
+            document.getElementById('mv-sdt').value = '';
+            document.getElementById('mv-lyDo').value = 'Làm rơi vé';
+            document.getElementById('mv-phiMatVe').value = '30.000 đ';
+            document.getElementById('mv-thoiGian').value = formatDateTimeVN(new Date().toISOString());
+            updateLostTicketStepButtons(1);
+        }
+
+        function renderLostTicketsTable() {
+            const tbody = document.getElementById('lost-tickets-tbody');
+            tbody.innerHTML = ParkingDB.XULYMATVE.map(xl => {
+                const badge = xl.trangThai === 'Hoàn tất'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-amber-100 text-amber-800';
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-4 font-mono font-bold text-srsBlue">${xl.maXL}</td>
+                        <td class="py-2.5 px-4 font-mono">${xl.maVe}</td>
+                        <td class="py-2.5 px-4 font-mono font-semibold">${xl.bienSo}</td>
+                        <td class="py-2.5 px-4">${xl.khachHang}</td>
+                        <td class="py-2.5 px-4">${xl.lyDoMatVe}</td>
+                        <td class="py-2.5 px-4 font-mono font-semibold">${formatCurrency(xl.phiMatVe)}</td>
+                        <td class="py-2.5 px-4"><span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${badge}">${xl.trangThai}</span></td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        /**
+         * 7. NGHIỆP VỤ THỐNG KÊ VÀ BÁO CÁO (BaoCaoBUS - Sơ đồ 2.1.7)
+         */
+        let currentReportRows = [];
+
+        function generateReport() {
+            const loai = document.getElementById('bc-loaiBaoCao').value;
+            const tuNgay = document.getElementById('bc-tuNgay').value;
+            const denNgay = document.getElementById('bc-denNgay').value;
+
+            // Kết hợp dữ liệu lịch sử SRS (01/12 - 04/12) với dữ liệu phát sinh thực tế trong phiên
+            const liveRevenue = ParkingDB.HOADON.reduce((sum, hd) => sum + Number(hd.tongTien || 0), 0);
+            const liveMotorCount = ParkingDB.VELUOT.filter(v => {
+                const xe = ParkingDB.XE.find(x => x.maXe === v.maXe);
+                return xe && xe.loaiXe !== 'Ô tô';
+            }).length;
+            const liveCarCount = ParkingDB.VELUOT.filter(v => {
+                const xe = ParkingDB.XE.find(x => x.maXe === v.maXe);
+                return xe && xe.loaiXe === 'Ô tô';
+            }).length;
+
+            const combined = [
+                ...ParkingDB.HISTORICAL_STATS,
+                { ngay: '2026-12-15', luotXeMay: 380 + liveMotorCount, luotOto: 74 + liveCarCount, doanhThu: 3120000 + liveRevenue }
+            ].filter(r => (!tuNgay || r.ngay >= tuNgay) && (!denNgay || r.ngay <= denNgay));
+
+            currentReportRows = combined;
+
+            const thead = document.getElementById('report-thead');
+            const tbody = document.getElementById('report-tbody');
+            const tfoot = document.getElementById('report-tfoot');
+
+            if (loai === 've-thang') {
+                document.getElementById('chart-title').textContent = 'Biểu đồ doanh thu vé tháng';
+                thead.innerHTML = `
+                    <tr class="bg-srsHeaderBg text-slate-900 border-b border-slate-300">
+                        <th class="py-2.5 px-4 font-bold">Mã vé tháng</th>
+                        <th class="py-2.5 px-4 font-bold">Biển số</th>
+                        <th class="py-2.5 px-4 font-bold">Hết hạn</th>
+                        <th class="py-2.5 px-4 font-bold text-right">Phí đăng ký</th>
+                    </tr>
+                `;
+                let totalVT = 0;
+                tbody.innerHTML = ParkingDB.VETHANG.map(vt => {
+                    const xe = ParkingDB.XE.find(x => x.maXe === vt.maXe);
+                    totalVT += vt.phiDangKy;
+                    return `
+                        <tr>
+                            <td class="py-2.5 px-4 font-mono font-bold text-srsBlue">${vt.maVeThang}</td>
+                            <td class="py-2.5 px-4 font-mono">${xe ? xe.bienSo : '---'}</td>
+                            <td class="py-2.5 px-4 font-mono">${formatDateVN(vt.ngayHetHan)}</td>
+                            <td class="py-2.5 px-4 text-right font-mono">${formatCurrency(vt.phiDangKy)}</td>
+                        </tr>
+                    `;
+                }).join('');
+                tfoot.innerHTML = `
+                    <tr>
+                        <td colspan="3" class="py-2.5 px-4">Tổng cộng (${ParkingDB.VETHANG.length} vé tháng)</td>
+                        <td class="py-2.5 px-4 text-right text-srsRed font-mono">${formatCurrency(totalVT)}</td>
+                    </tr>
+                `;
+                document.getElementById('bc-total-revenue').textContent = formatCurrency(totalVT);
+                drawBarChart(ParkingDB.VETHANG.map(v => v.maVeThang), ParkingDB.VETHANG.map(v => v.phiDangKy));
+                return;
+            }
+
+            // Mặc định: Doanh thu theo ngày / Lượt xe vào ra
+            document.getElementById('chart-title').textContent = loai === 'luot-xe' ? 'Biểu đồ tổng lượt xe theo ngày' : 'Biểu đồ doanh thu';
+            thead.innerHTML = `
+                <tr class="bg-srsHeaderBg text-slate-900 border-b border-slate-300">
+                    <th class="py-2.5 px-4 font-bold">Ngày</th>
+                    <th class="py-2.5 px-4 font-bold">Lượt xe máy</th>
+                    <th class="py-2.5 px-4 font-bold">Lượt ô tô</th>
+                    <th class="py-2.5 px-4 font-bold text-right">Doanh thu</th>
+                </tr>
+            `;
+
+            let sumXM = 0, sumOT = 0, sumDT = 0;
+            tbody.innerHTML = combined.map(r => {
+                sumXM += r.luotXeMay;
+                sumOT += r.luotOto;
+                sumDT += r.doanhThu;
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-4 font-mono">${formatDateVN(r.ngay)}</td>
+                        <td class="py-2.5 px-4 font-mono">${r.luotXeMay.toLocaleString('vi-VN')}</td>
+                        <td class="py-2.5 px-4 font-mono">${r.luotOto.toLocaleString('vi-VN')}</td>
+                        <td class="py-2.5 px-4 text-right font-mono font-medium">${r.doanhThu.toLocaleString('vi-VN')}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            tfoot.innerHTML = `
+                <tr>
+                    <td class="py-2.5 px-4">Tổng</td>
+                    <td class="py-2.5 px-4 font-mono">${sumXM.toLocaleString('vi-VN')}</td>
+                    <td class="py-2.5 px-4 font-mono">${sumOT.toLocaleString('vi-VN')}</td>
+                    <td class="py-2.5 px-4 text-right font-mono text-srsRed">${sumDT.toLocaleString('vi-VN')}</td>
+                </tr>
+            `;
+
+            document.getElementById('bc-total-revenue').textContent = formatCurrency(sumDT);
+
+            const labels = combined.map(r => formatDateVN(r.ngay).slice(0, 5));
+            const values = combined.map(r => loai === 'luot-xe' ? (r.luotXeMay + r.luotOto) : r.doanhThu);
+            drawBarChart(labels, values);
+        }
+
+        function drawBarChart(labels, values) {
+            const canvas = document.getElementById('report-canvas');
+            const parent = canvas.parentElement;
+            canvas.width = parent.clientWidth || 400;
+            canvas.height = 240;
+
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (!values.length) return;
+
+            const padLeft = 45, padRight = 16, padTop = 20, padBottom = 32;
+            const chartW = canvas.width - padLeft - padRight;
+            const chartH = canvas.height - padTop - padBottom;
+            const maxVal = Math.max(...values) * 1.15;
+
+            // Vẽ trục tọa độ & đường lưới ngang
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 1;
+            ctx.font = '11px Inter, sans-serif';
+            ctx.fillStyle = '#64748b';
+
+            for (let i = 0; i <= 4; i++) {
+                const y = padTop + (chartH * i) / 4;
+                const val = Math.round(maxVal * (1 - i / 4));
+                ctx.beginPath();
+                ctx.moveTo(padLeft, y);
+                ctx.lineTo(canvas.width - padRight, y);
+                ctx.stroke();
+
+                const shortVal = val >= 1000000 ? (val / 1000000).toFixed(1) + 'M' : (val >= 1000 ? Math.round(val / 1000) + 'k' : val);
+                ctx.fillText(shortVal, 4, y + 4);
+            }
+
+            // Vẽ các cột giống biểu đồ Hình 2.13
+            const slotW = chartW / values.length;
+            const barW = Math.min(42, slotW * 0.6);
+
+            values.forEach((v, idx) => {
+                const barH = (v / maxVal) * chartH;
+                const x = padLeft + idx * slotW + (slotW - barW) / 2;
+                const y = padTop + chartH - barH;
+
+                ctx.fillStyle = '#6EA4D8';
+                ctx.fillRect(x, y, barW, barH);
+
+                ctx.strokeStyle = '#2B4C7E';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(x, y, barW, barH);
+
+                ctx.fillStyle = '#334155';
+                ctx.textAlign = 'center';
+                ctx.fillText(labels[idx], x + barW / 2, padTop + chartH + 18);
+            });
+        }
+
+        function exportReportExcel() {
+            if (!currentReportRows.length) {
+                showToast('Không có dữ liệu báo cáo để xuất!', 'warning');
+                return;
+            }
+            let csv = '\uFEFFNgày,Lượt xe máy,Lượt ô tô,Doanh thu (VNĐ)\n';
+            currentReportRows.forEach(r => {
+                csv += `${formatDateVN(r.ngay)},${r.luotXeMay},${r.luotOto},${r.doanhThu}\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `BaoCao_BaiGiuXe_${new Date().toISOString().split('T')[0]}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Đã xuất tệp báo cáo Excel (.csv) thành công!', 'success');
+        }
+
+        function exportReportPDF() {
+            const tableHtml = document.querySelector('#tab-bao-cao table').outerHTML;
+            const totalText = document.getElementById('bc-total-revenue').textContent;
+            const html = `
+                <div style="font-family: Inter, sans-serif; padding: 20px;">
+                    <h2 style="text-align:center; color:#2B4C7E; margin-bottom:4px;">BÁO CÁO THỐNG KÊ HOẠT ĐỘNG BÃI GIỮ XE</h2>
+                    <p style="text-align:center; font-size:12px; color:#555; margin-bottom:16px;">Ngày xuất báo cáo: ${new Date().toLocaleDateString('vi-VN')} • Người lập: ${currentUser ? currentUser.hoTen : 'Quản lý bãi'}</p>
+                    ${tableHtml}
+                    <h3 style="text-align:right; color:#B84A44; margin-top:16px;">Tổng doanh thu kỳ báo cáo: ${totalText}</h3>
+                </div>
+            `;
+            printHtmlContent(html);
+        }
+
+        function printHtmlContent(html) {
+            const printArea = document.getElementById('print-area');
+            printArea.innerHTML = html;
+            printArea.classList.remove('hidden');
+            window.print();
+            setTimeout(() => {
+                printArea.classList.add('hidden');
+            }, 500);
+        }
+
+        // Cập nhật đồng hồ thời gian thực
+        setInterval(() => {
+            const el = document.getElementById('live-clock');
+            if (el) el.textContent = new Date().toLocaleTimeString('vi-VN');
+        }, 1000);
+
+        // Vẽ lại biểu đồ khi thay đổi kích thước màn hình
+        window.addEventListener('resize', () => {
+            if (!document.getElementById('tab-bao-cao').classList.contains('hidden')) {
+                generateReport();
+            }
+        });
+    </script>
+</body>
+</html>
